@@ -3,20 +3,21 @@
 > This file is state, not rules. Workflow rules and routing live in `.workflows/AGENTS.md` and `agents.md`.
 > Update this file as meaningful chunks complete so a fresh agent can resume from it alone.
 
-**Last updated:** 2026-11-29 20:15 IST — Workflow system (`.workflows/`) initialized on top of Phase 0 skeleton (`64680a3`). Docker daemon on Mac is not running, blocking the final Phase 0 `harbor run` (`nop`/`oracle`) smoke test.
+**Last updated:** 2026-11-29 20:23 IST — Added `ARCHITECTURE.md` with Mermaid diagrams (`95ff34c`), moved brief/research + consolidated `NOTES.md` into gitignored `docs/`, and removed root `DECISIONS.md`/`OPEN_QUESTIONS.md`/`TECH_DOC.md`. Docker daemon on Mac is still not running, blocking the final Phase 0 `harbor run` (`nop`/`oracle`) smoke test.
 
 ## Read this first
 
 1. `.workflows/ANCHOR.md` — this state file.
 2. `.workflows/AGENTS.md` — workflow routing, ownership, closing sequence.
 3. `agents.md` — standing hackathon rules & definition of done.
-4. `Innodata Coding Task Factory - Project Brief.md` — source of truth for rules, validation matrix, pipeline design.
-5. `DECISIONS.md` and `OPEN_QUESTIONS.md` — recorded choices and unresolved items.
+4. `ARCHITECTURE.md` — teammate-facing architecture, Mermaid diagrams, and solution overview.
+5. `docs/` (gitignored locally) — `Innodata Coding Task Factory - Project Brief.md`, `Innodata coding task factory research.md`, and `NOTES.md`.
 
 Then run `git log --oneline -5` and `git status --short` before trusting any claim.
 
 ## Last completed
 
+- `95ff34c` — `docs`: added teammate-facing `ARCHITECTURE.md` (simple + detailed explanations and 4 Mermaid diagrams), moved Brief + Research + consolidated `NOTES.md` into gitignored `docs/`, and removed root `DECISIONS.md`, `OPEN_QUESTIONS.md`, `TECH_DOC.md`. Proof: `ARCHITECTURE.md`, `.gitignore`, `README.md`.
 - `a492437` — `workflow`: initialized `.workflows/` system (`AGENTS.md`, `ANCHOR.md`, 7 subagent definitions in `.workflows/agents/`, 5 skills in `.workflows/skills/`) merging `agents.md` hackathon rules with the implement -> verify -> review -> commit -> ANCHOR lifecycle. Proof: `.workflows/AGENTS.md`, `.workflows/ANCHOR.md`.
 - `64680a3` — `chore`: initialized Phase 0 project skeleton (`pyproject.toml`, `.gitignore`, `src/task_factory/cli.py`, `tests/test_cli.py`), docs (`README.md`, `DECISIONS.md`, `OPEN_QUESTIONS.md`, `TECH_DOC.md`), installed `harbor==0.25.0` in `.venv`, verified `pallets/click` at `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (tag `8.5.1`) passes `pytest` 3/3 times (`2433 passed, 25 skipped, 31000 deselected, 1 xfailed`), and scaffolded `runs/hello/` via `harbor task init`. Pushed to private GitHub repo `santhoshkumar0918/innodata-coding-task-factory` (`main`). Proof: `pyproject.toml`, `src/task_factory/cli.py`, `tests/test_cli.py`.
 
