@@ -10,6 +10,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Sequence
 
+from dotenv import load_dotenv
+
 from task_factory.author.author import author_task_spec_first
 from task_factory.gates.alignment import check_spec_alignment
 from task_factory.gates.flakiness import check_flakiness
@@ -59,6 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    load_dotenv()
     parser = build_parser()
     args = parser.parse_args(argv)
 
