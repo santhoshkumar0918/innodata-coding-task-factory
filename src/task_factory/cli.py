@@ -3,11 +3,20 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
 from typing import Sequence
 
+from task_factory.author.author import author_task_spec_first
+from task_factory.harbor.package import HarborTaskSpec, write_harbor_package
 from task_factory.harness.runner import validate_task_package
+from task_factory.llm.client import LLMCallRecord, LLMConfig, OpenAIChatBackend
+from task_factory.map.mapper import map_python_package
+from task_factory.profile.profiler import profile_repository
+from task_factory.propose.guards import select_diverse_proposals
+from task_factory.propose.proposer import propose_features
 from task_factory.report.evidence import GateRecord, TaskEvidence, write_task_evidence
 
 
@@ -27,6 +36,9 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--n", type=int, default=5, help="Number of tasks to produce.")
     run_parser.add_argument("--seed", type=int, default=42, help="Random seed.")
     run_parser.add_argument("--out", default="runs/latest", help="Output run directory.")
+    run_parser.add_argument("--pytest-bin", default="pytest", help="Pytest executable for baseline.")
+    run_parser.add_argument("--harbor-bin", default="harbor", help="Harbor executable.")
+    run_parser.add_argument("--skip-profile", action="store_true", help="Reuse existing profile/pass_to_pass.json.")
 
     val_parser = subparsers.add_parser(
         "validate",
@@ -44,11 +56,121 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "run":
-        print(
-            f"Pipeline not yet implemented (Phase 3). "
-            f"Requested repo={args.repo}, commit={args.commit}, n={args.n}, seed={args.seed}, out={args.out}"
+        repo_path = Path(args.repo)
+        out_dir = Path(args.out)
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        # Stage 1: Profile
+        p2p_path = out_dir / "profile" / "pass_to_pass.json"
+        if args.skip_profile and p2p_path.exists():
+            pass_to_pass = json.loads(p2p_path.read_text())
+        else:
+            prof = profile_repository(
+                repo_path=repo_path,
+                out_dir=out_dir / "profile",
+                pytest_bin=args.pytest_bin,
+                runs=3,
+            )
+            if not prof.baseline_green:
+                print(f"Baseline is not green at {args.commit}: {prof.failing_tests}", file=sys.stderr)
+                return 1
+            pass_to_pass = prof.stable_passing
+
+        # Stage 2: Map
+        pkg_dir = repo_path / "src" / "click"
+        if not pkg_dir.exists():
+            pkg_dir = repo_path / "src"
+        repo_map = map_python_package(pkg_dir, out_path=out_dir / "repo_map.json")
+
+        # Stage 3 & 4: Propose + Novelty & Variation Guards
+        llm_cfg = LLMConfig.from_env(seed=args.seed)
+        backend = OpenAIChatBackend(llm_cfg)
+        llm_records: list[LLMCallRecord] = []
+
+        proposals = propose_features(
+            repo_map=repo_map,
+            backend=backend,
+            config=llm_cfg,
+            count=max(args.n + 3, 8),
+            on_record=llm_records.append,
         )
-        return 0
+        selected, rejected = select_diverse_proposals(
+            proposals=proposals,
+            repo_path=repo_path,
+            base_commit=args.commit,
+            target_count=args.n,
+            rejected_out_path=out_dir / "rejected_candidates.json",
+        )
+
+        # Stage 5 & 6: Author + Package + Validate
+        validated_tasks: list[str] = []
+        for prop in selected:
+            authored = author_task_spec_first(
+                proposal=prop,
+                repo_path=repo_path,
+                base_commit=args.commit,
+                backend=backend,
+                config=llm_cfg,
+                on_record=llm_records.append,
+            )
+            task_dir = out_dir / "tasks" / prop.task_slug
+            write_harbor_package(
+                HarborTaskSpec(
+                    name=f"innodata/{prop.task_slug}",
+                    description=prop.summary,
+                    instruction_md=authored.instruction_md,
+                    base_commit=args.commit,
+                    repository="https://github.com/pallets/click",
+                    license_spdx="BSD-3-Clause",
+                    patch_diff=authored.patch_diff,
+                    feature_test_code=authored.feature_test_code,
+                    fail_to_pass=authored.fail_to_pass,
+                    pass_to_pass=pass_to_pass,
+                ),
+                task_dir,
+            )
+            nop_res, oracle_res = validate_task_package(
+                task_dir=task_dir,
+                out_dir=out_dir / "validation" / prop.task_slug,
+                harbor_bin=args.harbor_bin,
+            )
+            is_valid = nop_res.valid and oracle_res.valid
+            write_task_evidence(
+                TaskEvidence(
+                    task_name=prop.task_slug,
+                    base_commit=args.commit,
+                    valid=is_valid,
+                    gates=[
+                        GateRecord(
+                            gate="G1_nop",
+                            passed=nop_res.valid,
+                            detail=nop_res.failure_detail or f"reward={nop_res.reward}",
+                            metrics={"reward": nop_res.reward, "p2p_exit": nop_res.p2p_exit},
+                        ),
+                        GateRecord(
+                            gate="G2_oracle",
+                            passed=oracle_res.valid,
+                            detail=oracle_res.failure_detail or f"reward={oracle_res.reward}",
+                            metrics={"reward": oracle_res.reward, "p2p_exit": oracle_res.p2p_exit},
+                        ),
+                    ],
+                ),
+                out_dir / "evidence" / f"{prop.task_slug}.json",
+            )
+            if is_valid:
+                validated_tasks.append(prop.task_slug)
+
+        summary = {
+            "base_commit": args.commit,
+            "requested": args.n,
+            "selected": len(selected),
+            "rejected": len(rejected),
+            "validated": validated_tasks,
+            "llm_calls": [asdict(r) for r in llm_records],
+        }
+        (out_dir / "run_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+        print(f"Run complete: {len(validated_tasks)}/{args.n} validated tasks -> {out_dir}")
+        return 0 if len(validated_tasks) == args.n else 1
 
     if args.command == "validate":
         task_dir = Path(args.task)
