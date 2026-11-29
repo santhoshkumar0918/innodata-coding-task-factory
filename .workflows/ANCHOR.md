@@ -3,7 +3,7 @@
 > This file is state, not rules. Workflow rules and routing live in `.workflows/AGENTS.md` and `agents.md`.
 > Update this file as meaningful chunks complete so a fresh agent can resume from it alone.
 
-**Last updated:** 2026-11-29 20:33 IST — **Phase 0 COMPLETE.** Docker `29.6.1` (`aarch64`) verified online; `harbor run` on `runs/hello/` passed both `nop` (reward `0.0`, `test_hello_file` failed as expected) and `oracle` (reward `1.0`). Ready for Phase 1 (one hand-built `pallets/click` feature task).
+**Last updated:** 2026-11-29 20:50 IST — **Phase 1 COMPLETE.** Hand-built `pallets/click` pilot task (`runs/pilot_click_task/`, command aliases on `click.Group`) validated in Harbor `0.25.0` Docker: `nop` = `0.0` (`feature_partial_0_of_6`, regressions passed) and `oracle` = `1.0` (`all_feature_and_regression_passed`). Ready for Phase 2 (automated validation harness).
 
 ## Read this first
 
@@ -17,6 +17,10 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## Last completed
 
+- **Phase 1 pilot task (`runs/pilot_click_task/`, 2026-11-29 20:50 IST):** Built and validated `innodata/click-group-aliases` (`Group.add_command`/`@group.command`/`@group.group` `aliases`, help formatting, conflict `ValueError` validation; confirmed absent from `8.5.1` and `origin/main`).
+  - `harbor run -p runs/pilot_click_task -a nop` → `0.0` (`F2P_PASSED=0 F2P_TOTAL=6 REWARD=0.0 REWARD_REASON=feature_partial_0_of_6`, all regressions passed).
+  - `harbor run -p runs/pilot_click_task -a oracle` → `1.0` (`F2P_PASSED=6 F2P_TOTAL=6 REWARD=1.0 REWARD_REASON=all_feature_and_regression_passed`).
+  - Findings codified in `e79e85b` (`.workflows/skills/harbor-task-packaging/SKILL.md`): `less` required in `click` Dockerfile for `test_echo_via_pager`; Harbor Docker provider rejects `network_mode = "no-network"`, so use `network_mode = "public"` with offline tests.
 - **Phase 0 Harbor smoke test (2026-11-29 20:33 IST):** Docker `29.6.1` (`aarch64`, 10 CPUs, 8 GiB) verified online. Ran `harbor run -p runs/hello -a nop` (reward `0.0`, `verifier/test-stdout.txt` confirmed `FAILED ../tests/test_outputs.py::test_hello_file`) and `-a oracle` (reward `1.0`). Confirmed `environment_mode = "shared"` works in `harbor run` (note: `harbor lint` warns `[shared-verifier]` on `shared` mode).
 - `e85d550` / `a499dfb` — `docs`: updated `README.md` with judge-friendly overview and User & Judge Flow Mermaid diagram. Proof: `README.md`.
 - `76296b4` / `95ff34c` — `docs`: added teammate-facing `ARCHITECTURE.md` (with 4 Mermaid diagrams), moved Brief + Research + consolidated `NOTES.md` into gitignored `docs/`, and removed root `DECISIONS.md`, `OPEN_QUESTIONS.md`, `TECH_DOC.md`. Proof: `ARCHITECTURE.md`, `.gitignore`, `README.md`.
@@ -25,15 +29,15 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## In progress right now
 
-- None (Phase 0 complete; ready to start Phase 1).
+- None (Phase 1 complete; ready to start Phase 2).
 
 ## Next task
 
-1. **Phase 1 (first hand-built `click` task):**
-   - Hand-build 1 complete new-feature task package for `pallets/click` in `runs/pilot_click_task/` using `environment_mode = "shared"`, `network_mode = "none"`, `fail_to_pass.json`, `pass_to_pass.json`, `solve.sh`, and `test.sh` (implementing the Brief's exact reward formula).
-   - Validate `nop` = `0.0` (feature tests fail, all 2433 regression tests pass) and `oracle` = `1.0` (all feature + regression tests pass).
-2. **Phase 2 (validation harness):**
-   - Implement `harness-builder` modules: profile stage, Harbor package writer, `test.sh` reward calculator, `nop`/`oracle` runner with log inspection, and JSON evidence report.
+1. **Phase 2 (validation harness — `harness-builder` + `gates-builder`):**
+   - Implement `src/task_factory/profile/` (3x baseline runner -> `pass_to_pass.json`).
+   - Implement `src/task_factory/harbor/` (Harbor `0.25.0` package writer, `test.sh` reward script generator, `Dockerfile` + `task.toml` writer).
+   - Implement `src/task_factory/harness/` (`nop`/`oracle` Harbor runner with log parser distinguishing feature-fail `0.0` from regression-fail `0.0` or crash).
+   - Emit per-task JSON evidence report and add unit tests for package writer, reward calculation, and log parser.
 
 ## Durable facts
 
