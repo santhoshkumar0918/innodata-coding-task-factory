@@ -24,11 +24,11 @@ description: Rules and schema for building valid Harbor 0.25.x task packages for
 - `schema_version = "1.4"`
 - `[task]` (`name`, `version`, `description`, `keywords`, `[[task.authors]]`)
 - `[metadata]` (`additionalProperties = true`): store `base_commit` (40-char peeled SHA `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`), `repository = "https://github.com/pallets/click"`, `license = "BSD-3-Clause"`.
-- `[verifier]`: `environment_mode = "shared"` (so verifier tests the agent's modified `/app`), `network_mode = "none"`, `timeout_sec = 600.0`.
-- `[environment]`: `build_timeout_sec = 600.0`, `network_mode = "public"` (for `pip install` during image build only), `os = "linux"`.
+- `[verifier]`: `environment_mode = "shared"` (so verifier tests the agent's modified `/app`), `timeout_sec = 600.0`. (Note: Harbor `0.25.0`'s `DockerEnvironment` rejects `network_mode = "no-network"` with `ValueError`; keep `network_mode = "public"` in `[environment]` and omit override in `[verifier]` for Docker runs, while ensuring tests themselves never make network calls.)
+- `[environment]`: `build_timeout_sec = 600.0`, `network_mode = "public"`, `os = "linux"`.
 
 ## 3. `environment/Dockerfile` hygiene
-- Pin base image (e.g. `python:3.13-slim`), ensure `bash` is installed.
+- Pin base image (e.g. `python:3.13-slim`), ensure `bash`, `git`, and `less` (required by `click`'s `test_echo_via_pager` regression tests) are installed.
 - Clone or copy `pallets/click` at the exact `base_commit`, install `-e .` + `pytest`, and **strip future git objects/tags** (shallow single-commit clone or `rm -rf .git` if not needed by `solve.sh`) so agents cannot mine upstream history.
 - **NEVER `COPY` `tests/` or `solution/` into `environment/Dockerfile`.**
 
