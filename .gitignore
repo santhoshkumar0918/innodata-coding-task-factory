@@ -31,7 +31,8 @@ mutants/
 .env.*
 !.env.example
 
-# Generated artifacts, clones & Harbor run outputs
+# Generated artifacts, clones, docs & Harbor run outputs
+docs/
 runs/
 repos/
 jobs/

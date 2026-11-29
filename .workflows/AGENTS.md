@@ -1,7 +1,7 @@
 # AGENTS.md — Innodata Coding Task Factory Workflow
 
 This file is the routing, ownership, and workflow contract for `.workflows/`.
-Read `.workflows/ANCHOR.md` first (current state), then `agents.md` (standing hackathon rules) and this file, then the Brief (`Innodata Coding Task Factory - Project Brief.md`).
+Read `.workflows/ANCHOR.md` first (current state), then `agents.md` (standing hackathon rules) and this file, then `ARCHITECTURE.md` (and `docs/Innodata Coding Task Factory - Project Brief.md` locally).
 If a task does not clearly belong to one owner below, stop and ask rather than guessing.
 
 ---
@@ -26,7 +26,8 @@ If a task does not clearly belong to one owner below, stop and ask rather than g
 An automated **task factory pipeline** (Python 3.11+) that reads a pinned, unmodified clone of `pallets/click` and produces **5 distinct, substantively different new-feature task packages** in **Harbor 0.25.x** format, validated via Harbor `nop` (reward `0.0`, feature tests fail, regression tests pass) and `oracle` (reward `1.0`) inside Docker, with mutation testing and machine-readable evidence reports.
 
 Source of truth for hackathon rules and pipeline design:
-- `Innodata Coding Task Factory - Project Brief.md`
+- `ARCHITECTURE.md` (teammate-facing architecture & diagrams)
+- `docs/Innodata Coding Task Factory - Project Brief.md` (local gitignored brief)
 - `agents.md` (standing hackathon rules & definition of done)
 
 ---
@@ -58,7 +59,8 @@ innodata/
 │   ├── agents/                     # 7 subagent definitions
 │   └── skills/                     # 5 skill instructions (SKILL.md)
 ├── pyproject.toml
-├── README.md / DECISIONS.md / OPEN_QUESTIONS.md / TECH_DOC.md
+├── ARCHITECTURE.md / README.md
+├── docs/                           # Gitignored brief, research & local NOTES.md
 ├── src/task_factory/
 │   ├── cli.py                      # CLI entry point (cli-docs-builder)
 │   ├── harbor/ & harness/ & templates/   # Docker, Harbor, test.sh, runner (harness-builder)
@@ -80,7 +82,7 @@ Four **builders** own code seams; three **support agents** are cross-cutting and
 | `harness-builder` | `src/task_factory/harbor/**`, `src/task_factory/harness/**`, `templates/**`, `tests/test_harness*` | `research-agent` for Harbor 0.25.x schema/CLI |
 | `pipeline-builder` | `src/task_factory/llm/**`, `profile/**`, `map/**`, `propose/**`, `author/**`, `tests/test_pipeline*` | `harness-builder` (profile/package schema), `research-agent` |
 | `gates-builder` | `src/task_factory/gates/**`, `src/task_factory/report/**`, `tests/test_gates*` | `harness-builder`, `pipeline-builder` |
-| `cli-docs-builder` | `src/task_factory/cli.py`, `pyproject.toml`, `README.md`, `DECISIONS.md`, `OPEN_QUESTIONS.md`, `TECH_DOC.md`, `tests/test_cli*` | All builders |
+| `cli-docs-builder` | `src/task_factory/cli.py`, `pyproject.toml`, `README.md`, `ARCHITECTURE.md`, `tests/test_cli*` | All builders |
 | `research-agent` | No code; Harbor source/CLI, `click` API/upstream, `mutmut` docs lookup only | Invoked by any builder |
 | `code-review-agent` | No code; reviews every diff and `ANCHOR.md` update | Verified builder work |
 | `git-commit-agent` | No code; atomic commits only | `code-review-agent` approval |

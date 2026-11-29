@@ -2,6 +2,8 @@
 
 Automated task-factory pipeline that reads a pinned local clone of `pallets/click` and produces 5 distinct, substantively different new-feature task packages in **Harbor 0.25.x** format, validated via Harbor `nop` (reward `0.0`) and `oracle` (reward `1.0`) runs inside Docker.
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for a teammate-friendly explanation and Mermaid diagrams of the full system.
+
 ## Prerequisites
 
 - Python 3.11+
