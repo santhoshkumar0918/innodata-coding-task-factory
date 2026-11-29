@@ -1,0 +1,92 @@
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from task_factory.author.author import (
+    FileEdit,
+    author_task_spec_first,
+    extract_test_nodeids,
+    generate_diff_in_worktree,
+)
+from task_factory.llm.client import LLMConfig
+from task_factory.propose.proposer import FeatureProposal
+
+
+def _init_temp_git_repo(repo: Path) -> str:
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "mod.py").write_text("def greet():\n    return 'hi'\n")
+    subprocess.run(["git", "-C", str(repo), "init"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-m", "init"], check=True, capture_output=True)
+    return subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+
+
+def test_extract_test_nodeids() -> None:
+    code = "def helper():\n    pass\n\ndef test_one():\n    assert True\n\ndef test_two():\n    assert True\n"
+    assert extract_test_nodeids(code) == ["test_feature.py::test_one", "test_feature.py::test_two"]
+
+    with pytest.raises(ValueError, match="no top-level test_"):
+        extract_test_nodeids("def helper():\n    pass\n")
+
+
+def test_generate_diff_in_worktree_and_reject_traversal(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    sha = _init_temp_git_repo(repo)
+
+    diff = generate_diff_in_worktree(
+        repo_path=repo,
+        base_commit=sha,
+        edits=[FileEdit(path="src/mod.py", search="return 'hi'", replace="return 'hello'")],
+    )
+    assert "+    return 'hello'" in diff
+    # Original repo remains untouched
+    assert "return 'hi'" in (repo / "src" / "mod.py").read_text()
+
+    with pytest.raises(ValueError, match="Unsafe edit path"):
+        generate_diff_in_worktree(
+            repo_path=repo,
+            base_commit=sha,
+            edits=[FileEdit(path="../escape.py", search="x", replace="y")],
+        )
+
+
+def test_author_task_spec_first(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    sha = _init_temp_git_repo(repo)
+
+    class _SeqBackend:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def complete(self, *, system: str, user: str) -> str:
+            self.calls += 1
+            if self.calls == 1:
+                return json.dumps({"instruction_md": "# Spec\n1. Update greet() to return hello.\n" * 3})
+            if self.calls == 2:
+                return json.dumps({"test_code": "def test_greet_hello():\n    assert True\n"})
+            return json.dumps(
+                {"edits": [{"path": "src/mod.py", "search": "return 'hi'", "replace": "return 'hello'"}]}
+            )
+
+    prop = FeatureProposal(
+        task_slug="greet-hello",
+        title="Update greet",
+        bucket="new_rule",
+        summary="Change greet output",
+        target_files=["src/mod.py"],
+        new_symbols=["greet_v2"],
+        requirements=["R1: return hello", "R2: keep signature"],
+    )
+    authored = author_task_spec_first(
+        proposal=prop,
+        repo_path=repo,
+        base_commit=sha,
+        backend=_SeqBackend(),
+        config=LLMConfig(base_url="http://localhost:11434/v1", api_key="ollama", model="m1"),
+    )
+    assert authored.fail_to_pass == ["test_feature.py::test_greet_hello"]
+    assert "+    return 'hello'" in authored.patch_diff

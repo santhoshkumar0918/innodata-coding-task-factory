@@ -1,0 +1,140 @@
+"""Provider-agnostic OpenAI-compatible LLM client supporting Ollama and API keys."""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from typing import Any, Callable, Protocol, TypeVar
+
+from openai import OpenAI
+from pydantic import BaseModel
+
+T = TypeVar("T", bound=BaseModel)
+
+
+@dataclass(frozen=True)
+class LLMConfig:
+    """Runtime configuration loaded from environment variables."""
+
+    base_url: str
+    api_key: str
+    model: str
+    num_ctx: int = 65536
+    temperature: float = 0.2
+    seed: int = 42
+
+    @classmethod
+    def from_env(cls, *, seed: int = 42, temperature: float = 0.2) -> "LLMConfig":
+        base_url = os.environ.get("OPENAI_BASE_URL", "http://localhost:11434/v1")
+        api_key = os.environ.get("OPENAI_API_KEY", "ollama")
+        model = os.environ.get("MODEL_NAME", "qwen2.5-coder:14b")
+        num_ctx = int(os.environ.get("OLLAMA_NUM_CTX", "65536"))
+        return cls(
+            base_url=base_url,
+            api_key=api_key,
+            model=model,
+            num_ctx=num_ctx,
+            temperature=temperature,
+            seed=seed,
+        )
+
+
+@dataclass(frozen=True)
+class LLMCallRecord:
+    """Audit record for a single LLM call (never stores API keys)."""
+
+    model: str
+    base_url: str
+    prompt_version: str
+    num_ctx: int
+    attempts: int
+
+
+class ChatBackend(Protocol):
+    """Minimal protocol for dependency-injected chat completions."""
+
+    def complete(self, *, system: str, user: str) -> str: ...
+
+
+class OpenAIChatBackend:
+    """OpenAI-compatible backend (works with Ollama /v1 and hosted endpoints)."""
+
+    def __init__(self, config: LLMConfig) -> None:
+        self.config = config
+        self._client = OpenAI(base_url=config.base_url, api_key=config.api_key)
+
+    def complete(self, *, system: str, user: str) -> str:
+        kwargs: dict[str, Any] = {
+            "model": self.config.model,
+            "temperature": self.config.temperature,
+            "seed": self.config.seed,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        }
+        # Ollama defaults to 2k context unless num_ctx is passed explicitly.
+        if "11434" in self.config.base_url or "ollama" in self.config.base_url.lower():
+            kwargs["extra_body"] = {"options": {"num_ctx": self.config.num_ctx}}
+
+        resp = self._client.chat.completions.create(**kwargs)
+        content = resp.choices[0].message.content
+        return content or ""
+
+
+def _strip_json_fences(raw: str) -> str:
+    text = raw.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    return text
+
+
+def generate_structured(
+    *,
+    backend: ChatBackend,
+    config: LLMConfig,
+    system: str,
+    user: str,
+    schema: type[T],
+    prompt_version: str,
+    max_retries: int = 3,
+    on_record: Callable[[LLMCallRecord], None] | None = None,
+) -> T:
+    """Call `backend` and validate JSON output against a Pydantic `schema`."""
+    last_err: Exception | None = None
+    prompt = user
+
+    for attempt in range(1, max_retries + 1):
+        raw = backend.complete(system=system, user=prompt)
+        try:
+            cleaned = _strip_json_fences(raw)
+            data = json.loads(cleaned)
+            parsed = schema.model_validate(data)
+            if on_record is not None:
+                on_record(
+                    LLMCallRecord(
+                        model=config.model,
+                        base_url=config.base_url,
+                        prompt_version=prompt_version,
+                        num_ctx=config.num_ctx,
+                        attempts=attempt,
+                    )
+                )
+            return parsed
+        except Exception as exc:
+            last_err = exc
+            prompt = (
+                f"{user}\n\n"
+                f"Your previous output was invalid JSON/schema ({exc}). "
+                f"Return ONLY valid JSON matching the schema."
+            )
+
+    raise RuntimeError(
+        f"LLM output failed schema validation after {max_retries} attempts: {last_err}"
+    )

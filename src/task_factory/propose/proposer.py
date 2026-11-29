@@ -1,0 +1,83 @@
+"""Stage 3: Propose new feature candidates grounded in the AST repo map."""
+
+from __future__ import annotations
+
+from typing import Callable, Literal
+
+from pydantic import BaseModel, Field
+
+from task_factory.llm.client import ChatBackend, LLMCallRecord, LLMConfig, generate_structured
+from task_factory.map.mapper import RepoMap
+
+VariationBucket = Literal[
+    "new_rule",
+    "feature_interaction",
+    "output_formatting",
+    "validation_semantics",
+    "config_defaults",
+]
+
+VARIATION_BUCKETS: tuple[VariationBucket, ...] = (
+    "new_rule",
+    "feature_interaction",
+    "output_formatting",
+    "validation_semantics",
+    "config_defaults",
+)
+
+PROPOSE_PROMPT_VERSION = "propose-v1"
+
+
+class FeatureProposal(BaseModel):
+    """A single candidate new-feature task."""
+
+    task_slug: str = Field(min_length=3, max_length=60)
+    title: str
+    bucket: VariationBucket
+    summary: str
+    target_files: list[str] = Field(min_length=1)
+    new_symbols: list[str] = Field(min_length=1)
+    requirements: list[str] = Field(min_length=2)
+
+
+class ProposalBatch(BaseModel):
+    """Structured list of candidate feature proposals."""
+
+    proposals: list[FeatureProposal] = Field(min_length=1)
+
+
+def propose_features(
+    *,
+    repo_map: RepoMap,
+    backend: ChatBackend,
+    config: LLMConfig,
+    count: int = 8,
+    on_record: Callable[[LLMCallRecord], None] | None = None,
+) -> list[FeatureProposal]:
+    """Ask the LLM to propose `count` distinct new-feature candidates."""
+    sample_symbols = [
+        f"{s.module}.{s.qualname}{s.signature}" for s in repo_map.symbols[:120]
+    ]
+    system = (
+        "You are a senior Python library architect designing brand-new feature tasks "
+        "for an evaluation benchmark. Propose ONLY new features or behaviour additions "
+        "(NEVER bug fixes). Return strictly valid JSON matching the schema."
+    )
+    user = (
+        f"Propose {count} candidate new features for this Python package.\n"
+        f"Modules: {', '.join(repo_map.modules)}\n"
+        f"Sample public API:\n" + "\n".join(f"- {s}" for s in sample_symbols) + "\n\n"
+        f"Spread proposals across all 5 buckets: {', '.join(VARIATION_BUCKETS)}.\n"
+        "Return JSON with top-level key `proposals`, each having: "
+        "`task_slug`, `title`, `bucket`, `summary`, `target_files`, `new_symbols`, `requirements`."
+    )
+    batch = generate_structured(
+        backend=backend,
+        config=config,
+        system=system,
+        user=user,
+        schema=ProposalBatch,
+        prompt_version=PROPOSE_PROMPT_VERSION,
+        on_record=on_record,
+    )
+    return batch.proposals
