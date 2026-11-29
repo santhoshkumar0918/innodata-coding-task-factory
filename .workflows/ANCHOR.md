@@ -3,7 +3,7 @@
 > This file is state, not rules. Workflow rules and routing live in `.workflows/AGENTS.md` and `agents.md`.
 > Update this file as meaningful chunks complete so a fresh agent can resume from it alone.
 
-**Last updated:** 2026-11-29 20:50 IST — **Phase 1 COMPLETE.** Hand-built `pallets/click` pilot task (`runs/pilot_click_task/`, command aliases on `click.Group`) validated in Harbor `0.25.0` Docker: `nop` = `0.0` (`feature_partial_0_of_6`, regressions passed) and `oracle` = `1.0` (`all_feature_and_regression_passed`). Ready for Phase 2 (automated validation harness).
+**Last updated:** 2026-11-29 20:57 IST — **Phase 2 COMPLETE.** Implemented Harbor package writer, reward calculator, `nop`/`oracle` runner + log parser (`1fac053`), 3x baseline profiler (`d8e7acf`), JSON evidence writer (`95cfda0`), and `factory validate` CLI (`e21e874`). 9/9 unit tests pass and `factory validate` passed end-to-end on `runs/pilot_click_task/` (`nop=0.0`, `oracle=1.0`). Ready for Phase 3 (automated generation).
 
 ## Read this first
 
@@ -17,6 +17,12 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## Last completed
 
+- **Phase 2 validation harness (2026-11-29 20:57 IST):**
+  - `1fac053` — `harness`: added `HarborTaskSpec`/`write_harbor_package`, `compute_reward`/`render_test_sh`, and `run_harbor_agent`/`parse_harbor_run_logs`/`validate_task_package`. Proof: `src/task_factory/harbor/package.py`, `src/task_factory/harbor/reward.py`, `src/task_factory/harness/runner.py`.
+  - `d8e7acf` — `pipeline`: added `profile_repository` (3x pytest runner, flake quarantine, `pass_to_pass.json`). Proof: `src/task_factory/profile/profiler.py`.
+  - `95cfda0` — `gates`: added `TaskEvidence`/`GateRecord`/`write_task_evidence`. Proof: `src/task_factory/report/evidence.py`.
+  - `e21e874` — `cli`: added `factory validate --task ... --out ...`. Proof: `src/task_factory/cli.py`.
+  - Verification: `.venv/bin/pytest -v` (9/9 passed) and `.venv/bin/factory validate --task runs/pilot_click_task --out runs/pilot_validate --harbor-bin .venv/bin/harbor` (`valid=True nop=0.0 oracle=1.0`, `runs/pilot_validate/evidence.json`).
 - **Phase 1 pilot task (`runs/pilot_click_task/`, 2026-11-29 20:50 IST):** Built and validated `innodata/click-group-aliases` (`Group.add_command`/`@group.command`/`@group.group` `aliases`, help formatting, conflict `ValueError` validation; confirmed absent from `8.5.1` and `origin/main`).
   - `harbor run -p runs/pilot_click_task -a nop` → `0.0` (`F2P_PASSED=0 F2P_TOTAL=6 REWARD=0.0 REWARD_REASON=feature_partial_0_of_6`, all regressions passed).
   - `harbor run -p runs/pilot_click_task -a oracle` → `1.0` (`F2P_PASSED=6 F2P_TOTAL=6 REWARD=1.0 REWARD_REASON=all_feature_and_regression_passed`).
@@ -29,15 +35,16 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## In progress right now
 
-- None (Phase 1 complete; ready to start Phase 2).
+- None (Phase 2 complete; ready to start Phase 3).
 
 ## Next task
 
-1. **Phase 2 (validation harness — `harness-builder` + `gates-builder`):**
-   - Implement `src/task_factory/profile/` (3x baseline runner -> `pass_to_pass.json`).
-   - Implement `src/task_factory/harbor/` (Harbor `0.25.0` package writer, `test.sh` reward script generator, `Dockerfile` + `task.toml` writer).
-   - Implement `src/task_factory/harness/` (`nop`/`oracle` Harbor runner with log parser distinguishing feature-fail `0.0` from regression-fail `0.0` or crash).
-   - Emit per-task JSON evidence report and add unit tests for package writer, reward calculation, and log parser.
+1. **Phase 3 (automated generation — `pipeline-builder`):**
+   - `src/task_factory/llm/client.py`: provider-agnostic OpenAI-compatible client (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `MODEL_NAME`, explicit `num_ctx` for Ollama, model/prompt version logging).
+   - `src/task_factory/map/mapper.py`: AST/`inspect` extractor of `pallets/click` extension points.
+   - `src/task_factory/propose/proposer.py` & `guards.py`: candidate feature proposal + fail-closed not-upstream novelty guard + 5-bucket variation guard.
+   - `src/task_factory/author/author.py`: spec-first authoring loop (`instruction.md` -> `test_feature.py` -> `solve.sh` patch in isolated worktree with retries).
+   - Wire `factory run` end-to-end with unit tests.
 
 ## Durable facts
 
