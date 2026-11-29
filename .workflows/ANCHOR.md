@@ -3,7 +3,7 @@
 > This file is state, not rules. Workflow rules and routing live in `.workflows/AGENTS.md` and `agents.md`.
 > Update this file as meaningful chunks complete so a fresh agent can resume from it alone.
 
-**Last updated:** 2026-11-29 20:23 IST — Added `ARCHITECTURE.md` with Mermaid diagrams (`95ff34c`), moved brief/research + consolidated `NOTES.md` into gitignored `docs/`, and removed root `DECISIONS.md`/`OPEN_QUESTIONS.md`/`TECH_DOC.md`. Docker daemon on Mac is still not running, blocking the final Phase 0 `harbor run` (`nop`/`oracle`) smoke test.
+**Last updated:** 2026-11-29 20:33 IST — **Phase 0 COMPLETE.** Docker `29.6.1` (`aarch64`) verified online; `harbor run` on `runs/hello/` passed both `nop` (reward `0.0`, `test_hello_file` failed as expected) and `oracle` (reward `1.0`). Ready for Phase 1 (one hand-built `pallets/click` feature task).
 
 ## Read this first
 
@@ -17,24 +17,22 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## Last completed
 
-- `a499dfb` — `docs`: updated `README.md` with a judge-friendly overview, User & Judge Flow Mermaid diagram, Quick Start commands, Harbor `0.25.x` package layout, and declared tools. Proof: `README.md`.
-- `95ff34c` — `docs`: added teammate-facing `ARCHITECTURE.md` (simple + detailed explanations and 4 Mermaid diagrams), moved Brief + Research + consolidated `NOTES.md` into gitignored `docs/`, and removed root `DECISIONS.md`, `OPEN_QUESTIONS.md`, `TECH_DOC.md`. Proof: `ARCHITECTURE.md`, `.gitignore`, `README.md`.
-- `a492437` — `workflow`: initialized `.workflows/` system (`AGENTS.md`, `ANCHOR.md`, 7 subagent definitions in `.workflows/agents/`, 5 skills in `.workflows/skills/`) merging `agents.md` hackathon rules with the implement -> verify -> review -> commit -> ANCHOR lifecycle. Proof: `.workflows/AGENTS.md`, `.workflows/ANCHOR.md`.
-- `64680a3` — `chore`: initialized Phase 0 project skeleton (`pyproject.toml`, `.gitignore`, `src/task_factory/cli.py`, `tests/test_cli.py`), docs (`README.md`, `DECISIONS.md`, `OPEN_QUESTIONS.md`, `TECH_DOC.md`), installed `harbor==0.25.0` in `.venv`, verified `pallets/click` at `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (tag `8.5.1`) passes `pytest` 3/3 times (`2433 passed, 25 skipped, 31000 deselected, 1 xfailed`), and scaffolded `runs/hello/` via `harbor task init`. Pushed to private GitHub repo `santhoshkumar0918/innodata-coding-task-factory` (`main`). Proof: `pyproject.toml`, `src/task_factory/cli.py`, `tests/test_cli.py`.
+- **Phase 0 Harbor smoke test (2026-11-29 20:33 IST):** Docker `29.6.1` (`aarch64`, 10 CPUs, 8 GiB) verified online. Ran `harbor run -p runs/hello -a nop` (reward `0.0`, `verifier/test-stdout.txt` confirmed `FAILED ../tests/test_outputs.py::test_hello_file`) and `-a oracle` (reward `1.0`). Confirmed `environment_mode = "shared"` works in `harbor run` (note: `harbor lint` warns `[shared-verifier]` on `shared` mode).
+- `e85d550` / `a499dfb` — `docs`: updated `README.md` with judge-friendly overview and User & Judge Flow Mermaid diagram. Proof: `README.md`.
+- `76296b4` / `95ff34c` — `docs`: added teammate-facing `ARCHITECTURE.md` (with 4 Mermaid diagrams), moved Brief + Research + consolidated `NOTES.md` into gitignored `docs/`, and removed root `DECISIONS.md`, `OPEN_QUESTIONS.md`, `TECH_DOC.md`. Proof: `ARCHITECTURE.md`, `.gitignore`, `README.md`.
+- `5cd960e` / `a492437` — `workflow`: initialized `.workflows/` system (`AGENTS.md`, `ANCHOR.md`, 7 subagents, 5 skills). Proof: `.workflows/AGENTS.md`, `.workflows/ANCHOR.md`.
+- `64680a3` — `chore`: initialized Phase 0 skeleton (`pyproject.toml`, `.gitignore`, `src/task_factory/cli.py`, `tests/test_cli.py`), installed `harbor==0.25.0`, verified `pallets/click` (`cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`, tag `8.5.1`) 3/3 `pytest` runs (`2433 passed, 25 skipped, 31000 deselected, 1 xfailed`), pushed to private GitHub repo `santhoshkumar0918/innodata-coding-task-factory`.
 
 ## In progress right now
 
-- **Phase 0 Harbor smoke test (`runs/hello/`):** `runs/hello/` is scaffolded (`harbor task init`), but `harbor run -p runs/hello -a nop` and `-a oracle` are **BLOCKED** because Docker Desktop / OrbStack is not running on this Mac (`/Users/santhoshkumar0918/.docker/run/docker.sock` missing as of 2026-11-29 14:10 IST).
+- None (Phase 0 complete; ready to start Phase 1).
 
 ## Next task
 
-1. **Finish Phase 0 (requires user to start Docker Desktop/OrbStack):**
-   - Run `harbor run -p runs/hello -a nop -k 1 -o runs/hello_out --no-delete -y` and `-a oracle`.
-   - Inspect container mounts (`/tests`, `/logs/verifier/reward.txt`) and confirm `environment_mode = "shared"` vs `"separate"` in Harbor `0.25.0`.
-2. **Phase 1 (first hand-built `click` task):**
-   - Hand-build 1 complete new-feature task package for `pallets/click` in `runs/pilot_click_task/` using `environment_mode = "shared"`, `fail_to_pass.json`, `pass_to_pass.json`, `solve.sh`, and `test.sh`.
-   - Validate `nop` = `0.0` (feature tests fail, regressions pass) and `oracle` = `1.0`.
-3. **Phase 2 (validation harness):**
+1. **Phase 1 (first hand-built `click` task):**
+   - Hand-build 1 complete new-feature task package for `pallets/click` in `runs/pilot_click_task/` using `environment_mode = "shared"`, `network_mode = "none"`, `fail_to_pass.json`, `pass_to_pass.json`, `solve.sh`, and `test.sh` (implementing the Brief's exact reward formula).
+   - Validate `nop` = `0.0` (feature tests fail, all 2433 regression tests pass) and `oracle` = `1.0` (all feature + regression tests pass).
+2. **Phase 2 (validation harness):**
    - Implement `harness-builder` modules: profile stage, Harbor package writer, `test.sh` reward calculator, `nop`/`oracle` runner with log inspection, and JSON evidence report.
 
 ## Durable facts
