@@ -5,11 +5,16 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tomllib
 from dataclasses import asdict
 from pathlib import Path
 from typing import Sequence
 
 from task_factory.author.author import author_task_spec_first
+from task_factory.gates.alignment import check_spec_alignment
+from task_factory.gates.flakiness import check_flakiness
+from task_factory.gates.hygiene import check_hygiene
+from task_factory.gates.mutation import run_mutation_gate
 from task_factory.harbor.package import HarborTaskSpec, write_harbor_package
 from task_factory.harness.runner import validate_task_package
 from task_factory.llm.client import LLMCallRecord, LLMConfig, OpenAIChatBackend
@@ -42,11 +47,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     val_parser = subparsers.add_parser(
         "validate",
-        help="Validate a Harbor task package with nop and oracle and write evidence.json.",
+        help="Validate a Harbor task package with nop, oracle, and quality gates.",
     )
     val_parser.add_argument("--task", required=True, help="Path to Harbor task directory.")
     val_parser.add_argument("--out", required=True, help="Output directory for logs and evidence.")
     val_parser.add_argument("--harbor-bin", default="harbor", help="Path to harbor executable.")
+    val_parser.add_argument("--with-mutation", action="store_true", help="Run G3 diff-scoped Docker mutation gate.")
+    val_parser.add_argument("--with-flakiness", action="store_true", help="Run G5 3x nop/oracle repeatability gate.")
 
     return parser
 
@@ -175,40 +182,63 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "validate":
         task_dir = Path(args.task)
         out_dir = Path(args.out)
+        base_commit = "unknown"
+        toml_path = task_dir / "task.toml"
+        if toml_path.exists():
+            base_commit = str(
+                tomllib.loads(toml_path.read_text(encoding="utf-8"))
+                .get("metadata", {})
+                .get("base_commit", "unknown")
+            )
+
         nop_res, oracle_res = validate_task_package(
             task_dir=task_dir,
             out_dir=out_dir,
             harbor_bin=args.harbor_bin,
         )
-        overall_valid = nop_res.valid and oracle_res.valid
+        gates = [
+            GateRecord(
+                gate="G1_nop",
+                passed=nop_res.valid,
+                detail=nop_res.failure_detail or f"reward={nop_res.reward} ({nop_res.reward_reason})",
+                metrics={
+                    "reward": nop_res.reward,
+                    "p2p_exit": nop_res.p2p_exit,
+                    "f2p_passed": nop_res.f2p_passed,
+                    "f2p_total": nop_res.f2p_total,
+                },
+            ),
+            GateRecord(
+                gate="G2_oracle",
+                passed=oracle_res.valid,
+                detail=oracle_res.failure_detail or f"reward={oracle_res.reward} ({oracle_res.reward_reason})",
+                metrics={
+                    "reward": oracle_res.reward,
+                    "p2p_exit": oracle_res.p2p_exit,
+                    "f2p_passed": oracle_res.f2p_passed,
+                    "f2p_total": oracle_res.f2p_total,
+                },
+            ),
+            check_spec_alignment(task_dir=task_dir),
+            check_hygiene(task_dir),
+        ]
+        if args.with_mutation:
+            gates.append(run_mutation_gate(task_dir=task_dir))
+        if args.with_flakiness:
+            gates.append(
+                check_flakiness(
+                    task_dir=task_dir,
+                    out_dir=out_dir / "flakiness",
+                    harbor_bin=args.harbor_bin,
+                )
+            )
+
+        overall_valid = all(g.passed for g in gates)
         evidence = TaskEvidence(
             task_name=task_dir.name,
-            base_commit="unknown",
+            base_commit=base_commit,
             valid=overall_valid,
-            gates=[
-                GateRecord(
-                    gate="G1_nop",
-                    passed=nop_res.valid,
-                    detail=nop_res.failure_detail or f"reward={nop_res.reward} ({nop_res.reward_reason})",
-                    metrics={
-                        "reward": nop_res.reward,
-                        "p2p_exit": nop_res.p2p_exit,
-                        "f2p_passed": nop_res.f2p_passed,
-                        "f2p_total": nop_res.f2p_total,
-                    },
-                ),
-                GateRecord(
-                    gate="G2_oracle",
-                    passed=oracle_res.valid,
-                    detail=oracle_res.failure_detail or f"reward={oracle_res.reward} ({oracle_res.reward_reason})",
-                    metrics={
-                        "reward": oracle_res.reward,
-                        "p2p_exit": oracle_res.p2p_exit,
-                        "f2p_passed": oracle_res.f2p_passed,
-                        "f2p_total": oracle_res.f2p_total,
-                    },
-                ),
-            ],
+            gates=gates,
         )
         ev_path = write_task_evidence(evidence, out_dir / "evidence.json")
         print(f"valid={overall_valid} nop={nop_res.reward} oracle={oracle_res.reward} evidence={ev_path}")
