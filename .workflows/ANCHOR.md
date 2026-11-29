@@ -17,12 +17,12 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## Last completed
 
+- `a492437` — `workflow`: initialized `.workflows/` system (`AGENTS.md`, `ANCHOR.md`, 7 subagent definitions in `.workflows/agents/`, 5 skills in `.workflows/skills/`) merging `agents.md` hackathon rules with the implement -> verify -> review -> commit -> ANCHOR lifecycle. Proof: `.workflows/AGENTS.md`, `.workflows/ANCHOR.md`.
 - `64680a3` — `chore`: initialized Phase 0 project skeleton (`pyproject.toml`, `.gitignore`, `src/task_factory/cli.py`, `tests/test_cli.py`), docs (`README.md`, `DECISIONS.md`, `OPEN_QUESTIONS.md`, `TECH_DOC.md`), installed `harbor==0.25.0` in `.venv`, verified `pallets/click` at `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` (tag `8.5.1`) passes `pytest` 3/3 times (`2433 passed, 25 skipped, 31000 deselected, 1 xfailed`), and scaffolded `runs/hello/` via `harbor task init`. Pushed to private GitHub repo `santhoshkumar0918/innodata-coding-task-factory` (`main`). Proof: `pyproject.toml`, `src/task_factory/cli.py`, `tests/test_cli.py`.
 
 ## In progress right now
 
 - **Phase 0 Harbor smoke test (`runs/hello/`):** `runs/hello/` is scaffolded (`harbor task init`), but `harbor run -p runs/hello -a nop` and `-a oracle` are **BLOCKED** because Docker Desktop / OrbStack is not running on this Mac (`/Users/santhoshkumar0918/.docker/run/docker.sock` missing as of 2026-11-29 14:10 IST).
-- **`.workflows/` setup (this session):** creating `.workflows/AGENTS.md`, `ANCHOR.md`, 7 subagent definitions, and 5 skill instructions.
 
 ## Next task
 
