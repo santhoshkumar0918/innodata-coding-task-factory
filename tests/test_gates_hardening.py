@@ -1,0 +1,156 @@
+import json
+from pathlib import Path
+
+from task_factory.gates.alignment import check_spec_alignment
+from task_factory.gates.flakiness import check_flakiness
+from task_factory.gates.hygiene import check_hygiene
+from task_factory.gates.mutation import (
+    compute_mutation_score,
+    generate_line_mutants,
+    parse_diff_targets,
+)
+from task_factory.harbor.package import HarborTaskSpec, write_harbor_package
+from task_factory.harness.runner import HarborRunResult
+from task_factory.llm.client import LLMConfig
+
+
+def _make_sample_task(task_dir: Path) -> Path:
+    spec = HarborTaskSpec(
+        name="innodata/sample",
+        description="Sample",
+        instruction_md="# Feature\n1. Support new_flag option.\n2. Raise ValueError on conflict.\n",
+        base_commit="cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+        repository="https://github.com/pallets/click",
+        license_spdx="BSD-3-Clause",
+        patch_diff=(
+            "diff --git a/src/click/core.py b/src/click/core.py\n"
+            "+++ b/src/click/core.py\n"
+            "@@ -1,2 +1,4 @@\n"
+            "+        if new_flag == True:\n"
+            "+            raise ValueError('bad')\n"
+        ),
+        feature_test_code="def test_new_flag():\n    assert True\n",
+        fail_to_pass=["test_feature.py::test_new_flag"],
+        pass_to_pass=["tests/test_basic.py::test_ok"],
+    )
+    return write_harbor_package(spec, task_dir)
+
+
+def test_g6_hygiene_passes_clean_and_catches_leaks(tmp_path: Path) -> None:
+    tdir = _make_sample_task(tmp_path / "clean")
+    assert check_hygiene(tdir).passed is True
+
+    # Leak test function name into instruction.md
+    (tdir / "instruction.md").write_text("# Feature\n1. Make test_new_flag pass.\n")
+    res = check_hygiene(tdir)
+    assert res.passed is False
+    assert "leaks test function name" in res.detail
+
+    # Restore instruction.md, break Dockerfile
+    (tdir / "instruction.md").write_text("# Feature\n1. Clean spec.\n")
+    (tdir / "environment" / "Dockerfile").write_text("FROM python:3.13\nCOPY tests/ /tests/\n")
+    res_df = check_hygiene(tdir)
+    assert res_df.passed is False
+    assert "forbidden directory" in res_df.detail
+
+
+def test_g5_flakiness_consistent_and_inconsistent(tmp_path: Path) -> None:
+    def _consistent_runner(*, task_dir, agent, output_dir, harbor_bin="harbor"):
+        return HarborRunResult(
+            agent=agent,
+            exit_code=0,
+            reward=0.0 if agent == "nop" else 1.0,
+            p2p_exit=0,
+            f2p_passed=0 if agent == "nop" else 3,
+            f2p_total=3,
+            reward_reason="ok",
+            valid=True,
+            failure_detail=None,
+            output_dir=output_dir,
+        )
+
+    ok_res = check_flakiness(
+        task_dir=tmp_path,
+        out_dir=tmp_path / "f1",
+        repeats=3,
+        runner=_consistent_runner,
+    )
+    assert ok_res.passed is True
+
+    calls = {"n": 0}
+
+    def _flaky_runner(*, task_dir, agent, output_dir, harbor_bin="harbor"):
+        calls["n"] += 1
+        flaky_fail = agent == "oracle" and calls["n"] == 4
+        return HarborRunResult(
+            agent=agent,
+            exit_code=0,
+            reward=0.0 if (agent == "nop" or flaky_fail) else 1.0,
+            p2p_exit=0,
+            f2p_passed=0 if (agent == "nop" or flaky_fail) else 3,
+            f2p_total=3,
+            reward_reason="flaky" if flaky_fail else "ok",
+            valid=not flaky_fail,
+            failure_detail="flaky" if flaky_fail else None,
+            output_dir=output_dir,
+        )
+
+    bad_res = check_flakiness(
+        task_dir=tmp_path,
+        out_dir=tmp_path / "f2",
+        repeats=3,
+        runner=_flaky_runner,
+    )
+    assert bad_res.passed is False
+
+
+def test_g4_spec_alignment_structural_and_llm(tmp_path: Path) -> None:
+    tdir = _make_sample_task(tmp_path / "align")
+    res_struct = check_spec_alignment(task_dir=tdir)
+    assert res_struct.passed is True
+    assert res_struct.metrics["requirements"] == 2
+
+    class _JudgeBackend:
+        def complete(self, *, system: str, user: str) -> str:
+            return json.dumps(
+                {
+                    "aligned": False,
+                    "unmapped_requirements": ["R2"],
+                    "under_specified_assertions": [],
+                    "reason": "R2 not tested",
+                }
+            )
+
+    res_llm = check_spec_alignment(
+        task_dir=tdir,
+        backend=_JudgeBackend(),
+        config=LLMConfig(base_url="http://localhost:11434/v1", api_key="ollama", model="m1"),
+    )
+    assert res_llm.passed is False
+    assert "R2 not tested" in res_llm.detail
+
+
+def test_g3_mutation_helpers() -> None:
+    solve_text = (
+        "diff --git a/src/click/core.py b/src/click/core.py\n"
+        "+++ b/src/click/core.py\n"
+        "@@ -1,2 +1,4 @@\n"
+        "+        if x == True:\n"
+        "+            raise ValueError('bad')\n"
+        "+        return cmd\n"
+    )
+    targets = parse_diff_targets(solve_text)
+    assert "src/click/core.py" in targets
+    src = "def f(x, cmd):\n        if x == True:\n            raise ValueError('bad')\n        return cmd\n"
+    muts = generate_line_mutants(
+        rel_path="src/click/core.py",
+        source_text=src,
+        added_lines=targets["src/click/core.py"],
+    )
+    assert len(muts) == 3
+
+    score_ok, passed_ok = compute_mutation_score(killed=8, total=10, threshold=0.70)
+    assert score_ok == 0.8 and passed_ok is True
+
+    score_zero, passed_zero = compute_mutation_score(killed=0, total=0, threshold=0.70)
+    assert score_zero == 0.0 and passed_zero is False
