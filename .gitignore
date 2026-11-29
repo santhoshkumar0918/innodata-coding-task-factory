@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.mutmut-cache/
+mutants/
+
+# Databases & caches
+*.db
+*.sqlite
+*.sqlite3
+.ruff_cache/
+.mypy_cache/
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+
+# Generated artifacts, clones & Harbor run outputs
+runs/
+repos/
+jobs/
+*.log
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "innodata-task-factory"
+version = "0.1.0"
+description = "Automated coding task factory producing Harbor 0.25.x new-feature task packages"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "harbor==0.25.*",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+factory = "task_factory.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
