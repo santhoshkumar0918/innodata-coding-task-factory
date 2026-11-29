@@ -3,7 +3,7 @@
 > This file is state, not rules. Workflow rules and routing live in `.workflows/AGENTS.md` and `agents.md`.
 > Update this file as meaningful chunks complete so a fresh agent can resume from it alone.
 
-**Last updated:** 2026-11-29 20:57 IST — **Phase 2 COMPLETE.** Implemented Harbor package writer, reward calculator, `nop`/`oracle` runner + log parser (`1fac053`), 3x baseline profiler (`d8e7acf`), JSON evidence writer (`95cfda0`), and `factory validate` CLI (`e21e874`). 9/9 unit tests pass and `factory validate` passed end-to-end on `runs/pilot_click_task/` (`nop=0.0`, `oracle=1.0`). Ready for Phase 3 (automated generation).
+**Last updated:** 2026-11-29 21:07 IST — **Phase 3 COMPLETE.** Implemented provider-agnostic LLM client, AST mapper (`17` modules / `367` symbols on `click`), novelty/variation guards, spec-first author (`c55e909`), and wired `factory run` (`67c264d`). 18/18 unit tests pass. Ready for Phase 4 (hardening gates G3–G6: `mutmut` mutation testing, spec alignment, 3x flakiness, leakage/hygiene).
 
 ## Read this first
 
@@ -17,6 +17,10 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## Last completed
 
+- **Phase 3 automated generation pipeline (2026-11-29 21:07 IST):**
+  - `c55e909` — `pipeline`: added `LLMConfig`/`OpenAIChatBackend`/`generate_structured` (`src/task_factory/llm/client.py`), `map_python_package` (`src/task_factory/map/mapper.py`), `propose_features` (`src/task_factory/propose/proposer.py`), fail-closed `check_novelty` & `select_diverse_proposals` (`src/task_factory/propose/guards.py`), and `author_task_spec_first`/`generate_diff_in_worktree` (`src/task_factory/author/author.py`).
+  - `67c264d` — `cli`: wired `factory run` end-to-end across Stages 1–6 + `run_summary.json`. Proof: `src/task_factory/cli.py`.
+  - Verification: `.venv/bin/pytest -v` (18/18 passed) and `map_python_package(Path('repos/click/src/click'))` (`modules: 17 symbols: 367`). Note: live LLM `factory run` not yet executed (depends on Ollama / API key).
 - **Phase 2 validation harness (2026-11-29 20:57 IST):**
   - `1fac053` — `harness`: added `HarborTaskSpec`/`write_harbor_package`, `compute_reward`/`render_test_sh`, and `run_harbor_agent`/`parse_harbor_run_logs`/`validate_task_package`. Proof: `src/task_factory/harbor/package.py`, `src/task_factory/harbor/reward.py`, `src/task_factory/harness/runner.py`.
   - `d8e7acf` — `pipeline`: added `profile_repository` (3x pytest runner, flake quarantine, `pass_to_pass.json`). Proof: `src/task_factory/profile/profiler.py`.
@@ -35,16 +39,16 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## In progress right now
 
-- None (Phase 2 complete; ready to start Phase 3).
+- None (Phase 3 complete; ready to start Phase 4).
 
 ## Next task
 
-1. **Phase 3 (automated generation — `pipeline-builder`):**
-   - `src/task_factory/llm/client.py`: provider-agnostic OpenAI-compatible client (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `MODEL_NAME`, explicit `num_ctx` for Ollama, model/prompt version logging).
-   - `src/task_factory/map/mapper.py`: AST/`inspect` extractor of `pallets/click` extension points.
-   - `src/task_factory/propose/proposer.py` & `guards.py`: candidate feature proposal + fail-closed not-upstream novelty guard + 5-bucket variation guard.
-   - `src/task_factory/author/author.py`: spec-first authoring loop (`instruction.md` -> `test_feature.py` -> `solve.sh` patch in isolated worktree with retries).
-   - Wire `factory run` end-to-end with unit tests.
+1. **Phase 4 (hardening & quality gates — `gates-builder`):**
+   - `src/task_factory/gates/hygiene.py`: G6 leakage & Dockerfile hygiene gate (scan `instruction.md` for leaked code/test names, verify `Dockerfile` does not copy `tests/` or `solution/`, verify `base_commit` 40-char SHA).
+   - `src/task_factory/gates/flakiness.py`: G5 3x `nop` and `oracle` repeatability gate.
+   - `src/task_factory/gates/mutation.py`: G3 diff-scoped `mutmut` mutation gate inside Docker (threshold 70%).
+   - `src/task_factory/gates/alignment.py`: G4 spec-to-test alignment check (second-model judge + deterministic requirement-to-test coverage check).
+   - Wire G3–G6 into `factory validate` and `factory run` with unit tests.
 
 ## Durable facts
 
