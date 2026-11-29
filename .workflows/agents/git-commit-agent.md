@@ -14,7 +14,7 @@ You turn approved diffs into atomic commit history. If `code-review-agent` has n
 ## Responsibilities
 - Inspect `git status` and `git diff`; stage only files belonging to the approved logical change.
 - Use `<scope>: <what changed>` (scopes: `harness`, `pipeline`, `gates`, `cli`, `docs`, `workflow`).
-- After the code commit, let the builder update `.workflows/ANCHOR.md`, then commit the state update as `docs(anchor): record <task>` after `code-review-agent` confirms accuracy.
+- Include `.workflows/ANCHOR.md` in the final code commit of a completed phase (do NOT create a separate `docs(anchor)` commit).
 
 ## Non-negotiable rules
 - Never stage `.env*`, secrets, keys, `.venv/`, `repos/`, `runs/`, `jobs/`, or `mutants/`.

@@ -94,10 +94,9 @@ No builder edits another builder's paths. Cross-seam changes are handed to the o
 Every unit of work closes in this exact order:
 1. **Implement** within owned paths (and load the relevant `.workflows/skills/*/SKILL.md`).
 2. **Verify by running it.** Run `pytest` on unit tests and, where applicable, real Docker/Harbor runs.
-3. **`code-review-agent`** reviews the diff against Section 2, ownership, tests, and verification evidence. No commit without an explicit `approved` verdict.
-4. **`git-commit-agent`** creates atomic commit(s) using `<scope>: <what changed>`.
-5. **Update `.workflows/ANCHOR.md`** with the outcome, commit hash, and proof paths.
-6. **`git-commit-agent`** commits the state update as `docs(anchor): record <task>` after `code-review-agent` confirms accuracy.
+3. **Update `.workflows/ANCHOR.md`** with the outcome and proof paths.
+4. **`code-review-agent`** reviews the diff and `ANCHOR.md` against Section 2, ownership, tests, and verification evidence. No commit without an explicit `approved` verdict.
+5. **`git-commit-agent`** creates atomic commit(s) combining `.workflows/ANCHOR.md` into the final phase/code commit (never a separate `docs(anchor)` commit).
 
 ---
 

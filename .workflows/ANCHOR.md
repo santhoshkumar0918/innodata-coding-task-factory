@@ -3,7 +3,7 @@
 > This file is state, not rules. Workflow rules and routing live in `.workflows/AGENTS.md` and `agents.md`.
 > Update this file as meaningful chunks complete so a fresh agent can resume from it alone.
 
-**Last updated:** 2026-11-29 21:07 IST — **Phase 3 COMPLETE.** Implemented provider-agnostic LLM client, AST mapper (`17` modules / `367` symbols on `click`), novelty/variation guards, spec-first author (`c55e909`), and wired `factory run` (`67c264d`). 18/18 unit tests pass. Ready for Phase 4 (hardening gates G3–G6: `mutmut` mutation testing, spec alignment, 3x flakiness, leakage/hygiene).
+**Last updated:** 2026-11-29 21:17 IST — **Phase 4 COMPLETE.** Implemented G6 hygiene, G5 3x flakiness, G4 spec alignment, and G3 diff-scoped Docker mutation gate (`68727f8`) and integrated into `factory validate` (`cli.py`). 22/22 unit tests pass, and `factory validate --with-mutation` passed end-to-end on `runs/pilot_click_task/` (`nop=0.0`, `oracle=1.0`, `G3_mutation=14/15 (0.9333)`). Ready for Phase 5 (generate 5 distinct tasks).
 
 ## Read this first
 
@@ -17,6 +17,10 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## Last completed
 
+- **Phase 4 hardening & quality gates (2026-11-29 21:17 IST):**
+  - `68727f8` — `gates`: added G6 `check_hygiene`, G5 `check_flakiness`, G4 `check_spec_alignment`, and G3 `run_mutation_gate` (diff-scoped AST mutation inside Docker). Proof: `src/task_factory/gates/{hygiene,flakiness,alignment,mutation}.py`, `tests/test_gates_hardening.py`.
+  - `cli`: wired G3–G6 into `factory validate` (`--with-mutation`, `--with-flakiness`) and read `base_commit` from `task.toml`. Proof: `src/task_factory/cli.py`.
+  - Verification: `.venv/bin/pytest -v` (22/22 passed) and `.venv/bin/factory validate --task runs/pilot_click_task --out runs/pilot_validate_g3 --harbor-bin .venv/bin/harbor --with-mutation` (`valid=True`, `nop=0.0`, `oracle=1.0`, `G4_spec_alignment=pass`, `G6_hygiene=clean`, `G3_mutation=14/15 score=0.9333`).
 - **Phase 3 automated generation pipeline (2026-11-29 21:07 IST):**
   - `c55e909` — `pipeline`: added `LLMConfig`/`OpenAIChatBackend`/`generate_structured` (`src/task_factory/llm/client.py`), `map_python_package` (`src/task_factory/map/mapper.py`), `propose_features` (`src/task_factory/propose/proposer.py`), fail-closed `check_novelty` & `select_diverse_proposals` (`src/task_factory/propose/guards.py`), and `author_task_spec_first`/`generate_diff_in_worktree` (`src/task_factory/author/author.py`).
   - `67c264d` — `cli`: wired `factory run` end-to-end across Stages 1–6 + `run_summary.json`. Proof: `src/task_factory/cli.py`.
@@ -39,16 +43,16 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## In progress right now
 
-- None (Phase 3 complete; ready to start Phase 4).
+- None (Phase 4 complete; ready for Phase 5).
 
 ## Next task
 
-1. **Phase 4 (hardening & quality gates — `gates-builder`):**
-   - `src/task_factory/gates/hygiene.py`: G6 leakage & Dockerfile hygiene gate (scan `instruction.md` for leaked code/test names, verify `Dockerfile` does not copy `tests/` or `solution/`, verify `base_commit` 40-char SHA).
-   - `src/task_factory/gates/flakiness.py`: G5 3x `nop` and `oracle` repeatability gate.
-   - `src/task_factory/gates/mutation.py`: G3 diff-scoped `mutmut` mutation gate inside Docker (threshold 70%).
-   - `src/task_factory/gates/alignment.py`: G4 spec-to-test alignment check (second-model judge + deterministic requirement-to-test coverage check).
-   - Wire G3–G6 into `factory validate` and `factory run` with unit tests.
+1. **Phase 5 (generate 5 distinct tasks — live `factory run`):**
+   - Configure LLM env vars (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `MODEL_NAME`) for local Ollama or event API.
+   - Run `factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --seed 42 --out runs/final_5`.
+   - Validate all 5 tasks with `--with-mutation` and `--with-flakiness`, and document any manual fixes.
+2. **Phase 6 (Linux x86_64 validation & submission):**
+   - Run `--platform linux/amd64` / Linux reference runner check from fresh clone and record demo video.
 
 ## Durable facts
 
