@@ -3,7 +3,7 @@
 > This file is state, not rules. Workflow rules and routing live in `.workflows/AGENTS.md` and `agents.md`.
 > Update this file as meaningful chunks complete so a fresh agent can resume from it alone.
 
-**Last updated:** 2026-11-29 21:17 IST — **Phase 4 COMPLETE.** Implemented G6 hygiene, G5 3x flakiness, G4 spec alignment, and G3 diff-scoped Docker mutation gate (`68727f8`) and integrated into `factory validate` (`cli.py`). 22/22 unit tests pass, and `factory validate --with-mutation` passed end-to-end on `runs/pilot_click_task/` (`nop=0.0`, `oracle=1.0`, `G3_mutation=14/15 (0.9333)`). Ready for Phase 5 (generate 5 distinct tasks).
+**Last updated:** 2026-11-30 12:53 IST — **Phase 5 blocked on Gemini Free Tier daily quota (20 req/day).** Stages 1–4 succeeded (`runs/final_5/profile/`, `repo_map.json`, 5 selected proposals); Stage 5 hit `429 RESOURCE_EXHAUSTED` (`retryDelay: 2924s`). Fixed `json_object` mode, 60s timeout, relevant source-slice context in `author.py`, and stage logging in `cli.py`. Ready to resume Phase 5 with Groq/NVIDIA NIM/Ollama or after Gemini quota reset.
 
 ## Read this first
 
@@ -43,14 +43,16 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## In progress right now
 
-- None (Phase 4 complete; ready for Phase 5).
+- **Phase 5 (2026-11-30 12:53 IST — blocked on LLM quota):**
+  - Stages 1–4 succeeded on `runs/final_5/` (`profile/`, `repo_map.json`, 5 distinct proposals selected via `gemini-3-flash-preview`).
+  - Stage 5 hit Gemini Free Tier `429` (`GenerateRequestsPerDayPerProjectPerModel-FreeTier: 20`, retry in ~48m).
+  - Ollama is installed at `/opt/homebrew/bin/ollama` (not currently running).
 
 ## Next task
 
-1. **Phase 5 (generate 5 distinct tasks — live `factory run`):**
-   - Configure LLM env vars (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `MODEL_NAME`) for local Ollama or event API.
-   - Run `factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --seed 42 --out runs/final_5`.
-   - Validate all 5 tasks with `--with-mutation` and `--with-flakiness`, and document any manual fixes.
+1. **Resume Phase 5 (once LLM quota/provider is ready — Groq, NVIDIA NIM, Ollama, or Gemini after reset):**
+   - Run `.venv/bin/factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --seed 42 --out runs/final_5 --pytest-bin /Users/santhoshkumar0918/Documents/hack/innodata/repos/.click-venv/bin/pytest --harbor-bin /Users/santhoshkumar0918/Documents/hack/innodata/.venv/bin/harbor --skip-profile`.
+   - Run G3 (`--with-mutation`) and G5 (`--with-flakiness`) on all 5 tasks and document any manual fixes.
 2. **Phase 6 (Linux x86_64 validation & submission):**
    - Run `--platform linux/amd64` / Linux reference runner check from fresh clone and record demo video.
 

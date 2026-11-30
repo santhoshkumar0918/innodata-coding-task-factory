@@ -135,7 +135,8 @@ def author_task_spec_first(
         system=(
             "Write a clear, self-contained feature specification (instruction.md) for /app. "
             "Include numbered requirements (1., 2., ...), exact public API names, and error cases. "
-            "Do NOT include implementation code or test names."
+            "Do NOT include implementation code or test names. "
+            'Return ONLY JSON with exact top-level key "instruction_md" (string).'
         ),
         user=(
             f"Title: {proposal.title}\n"
@@ -156,7 +157,8 @@ def author_task_spec_first(
         system=(
             "Write standalone pytest tests (test_feature.py) derived strictly from instruction.md. "
             "Cover every numbered requirement and at least one error/validation path. "
-            "No network calls."
+            "No network calls. "
+            'Return ONLY JSON with exact top-level key "test_code" (string).'
         ),
         user=f"Specification:\n\n{spec.instruction_md}",
         schema=FeatureTestsOutput,
@@ -170,15 +172,35 @@ def author_task_spec_first(
     for rel_path in proposal.target_files:
         p = repo_path / rel_path
         if p.exists():
-            lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()[:250]
-            file_contexts.append(f"=== {rel_path} (head) ===\n" + "\n".join(lines))
+            text = p.read_text(encoding="utf-8", errors="ignore")
+            lines = text.splitlines()
+            # Include full file if <= 800 lines; otherwise include head + relevant class/def slices
+            if len(lines) <= 800:
+                file_contexts.append(f"=== {rel_path} ===\n" + "\n".join(lines))
+            else:
+                snippets = [f"=== {rel_path} (lines 1-120) ===\n" + "\n".join(lines[:120])]
+                keywords = [w.lower() for w in proposal.summary.split() if len(w) > 4][:6]
+                for idx, line in enumerate(lines):
+                    if line.lstrip().startswith(("class ", "def ")) and any(
+                        kw in line.lower() for kw in keywords
+                    ):
+                        start = max(0, idx - 5)
+                        end = min(len(lines), idx + 80)
+                        snippets.append(
+                            f"=== {rel_path} (lines {start + 1}-{end}) ===\n"
+                            + "\n".join(lines[start:end])
+                        )
+                        if len(snippets) >= 6:
+                            break
+                file_contexts.extend(snippets)
 
     edits_out = generate_structured(
         backend=backend,
         config=config,
         system=(
             "Implement the feature specified in instruction.md using exact search/replace edits. "
-            "Return JSON with `edits`: list of `{path, search, replace}`."
+            'Return ONLY JSON with key "edits": list of {"path": str, "search": str, "replace": str}. '
+            "Each `search` must match exact existing lines from the provided source context."
         ),
         user=(
             f"Specification:\n{spec.instruction_md}\n\n"

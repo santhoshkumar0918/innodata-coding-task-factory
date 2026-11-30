@@ -90,6 +90,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         pkg_dir = repo_path / "src" / "click"
         if not pkg_dir.exists():
             pkg_dir = repo_path / "src"
+        print("[Stage 2] Mapping repository AST...", flush=True)
         repo_map = map_python_package(pkg_dir, out_path=out_dir / "repo_map.json")
 
         # Stage 3 & 4: Propose + Novelty & Variation Guards
@@ -97,6 +98,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         backend = OpenAIChatBackend(llm_cfg)
         llm_records: list[LLMCallRecord] = []
 
+        print(f"[Stage 3] Proposing candidates via {llm_cfg.model}...", flush=True)
         proposals = propose_features(
             repo_map=repo_map,
             backend=backend,
@@ -111,18 +113,26 @@ def main(argv: Sequence[str] | None = None) -> int:
             target_count=args.n,
             rejected_out_path=out_dir / "rejected_candidates.json",
         )
+        print(f"[Stage 4] Selected {len(selected)} proposals ({len(rejected)} rejected).", flush=True)
 
         # Stage 5 & 6: Author + Package + Validate
         validated_tasks: list[str] = []
-        for prop in selected:
-            authored = author_task_spec_first(
-                proposal=prop,
-                repo_path=repo_path,
-                base_commit=args.commit,
-                backend=backend,
-                config=llm_cfg,
-                on_record=llm_records.append,
-            )
+        author_failures: list[dict[str, str]] = []
+        for idx, prop in enumerate(selected, start=1):
+            print(f"[Stage 5] ({idx}/{len(selected)}) Authoring {prop.task_slug}...", flush=True)
+            try:
+                authored = author_task_spec_first(
+                    proposal=prop,
+                    repo_path=repo_path,
+                    base_commit=args.commit,
+                    backend=backend,
+                    config=llm_cfg,
+                    on_record=llm_records.append,
+                )
+            except Exception as exc:
+                print(f"[Stage 5] Authoring failed for {prop.task_slug}: {exc}", flush=True)
+                author_failures.append({"task_slug": prop.task_slug, "reason": str(exc)})
+                continue
             task_dir = out_dir / "tasks" / prop.task_slug
             write_harbor_package(
                 HarborTaskSpec(
@@ -139,12 +149,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ),
                 task_dir,
             )
+            print(f"[Stage 6] ({idx}/{len(selected)}) Validating {prop.task_slug} in Docker...", flush=True)
             nop_res, oracle_res = validate_task_package(
                 task_dir=task_dir,
                 out_dir=out_dir / "validation" / prop.task_slug,
                 harbor_bin=args.harbor_bin,
             )
             is_valid = nop_res.valid and oracle_res.valid
+            print(f"[Stage 6] {prop.task_slug}: valid={is_valid} nop={nop_res.reward} oracle={oracle_res.reward}", flush=True)
             write_task_evidence(
                 TaskEvidence(
                     task_name=prop.task_slug,
@@ -175,6 +187,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "requested": args.n,
             "selected": len(selected),
             "rejected": len(rejected),
+            "author_failures": author_failures,
             "validated": validated_tasks,
             "llm_calls": [asdict(r) for r in llm_records],
         }

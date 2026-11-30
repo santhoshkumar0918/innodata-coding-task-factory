@@ -51,6 +51,7 @@ def profile_repository(
     if runs < 1:
         raise ValueError("runs must be >= 1")
 
+    out_dir = out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     per_run_passed: list[set[str]] = []
     all_failed: set[str] = set()

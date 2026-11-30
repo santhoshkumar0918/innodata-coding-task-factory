@@ -62,18 +62,20 @@ class OpenAIChatBackend:
 
     def __init__(self, config: LLMConfig) -> None:
         self.config = config
-        self._client = OpenAI(base_url=config.base_url, api_key=config.api_key)
+        self._client = OpenAI(base_url=config.base_url, api_key=config.api_key, timeout=60.0)
 
     def complete(self, *, system: str, user: str) -> str:
         kwargs: dict[str, Any] = {
             "model": self.config.model,
             "temperature": self.config.temperature,
-            "seed": self.config.seed,
+            "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
         }
+        if "generativelanguage.googleapis.com" not in self.config.base_url:
+            kwargs["seed"] = self.config.seed
         # Ollama defaults to 2k context unless num_ctx is passed explicitly.
         if "11434" in self.config.base_url or "ollama" in self.config.base_url.lower():
             kwargs["extra_body"] = {"options": {"num_ctx": self.config.num_ctx}}
