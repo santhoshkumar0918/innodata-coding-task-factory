@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from task_factory.llm.client import ChatBackend, LLMCallRecord, LLMConfig, generate_structured
 from task_factory.propose.proposer import FeatureProposal
@@ -28,6 +28,12 @@ class FeatureTestsOutput(BaseModel):
     """Generated pytest feature tests derived strictly from instruction.md."""
 
     test_code: str = Field(min_length=30)
+
+    @field_validator("test_code")
+    @classmethod
+    def _validate_python_syntax(cls, v: str) -> str:
+        ast.parse(v)
+        return v
 
 
 class FileEdit(BaseModel):

@@ -38,7 +38,15 @@ class FeatureProposal(BaseModel):
     summary: str
     target_files: list[str] = Field(min_length=1)
     new_symbols: list[str] = Field(min_length=1)
-    requirements: list[str] = Field(min_length=2)
+    requirements: list[str] = Field(min_length=1)
+
+    @field_validator("requirements", mode="before")
+    @classmethod
+    def _coerce_requirements(cls, v: object) -> list[str]:
+        if isinstance(v, str):
+            parts = [p.strip() for p in re.split(r"[\n;]+", v) if p.strip()]
+            return parts or [v]
+        return v  # type: ignore[return-value]
 
     @field_validator("task_slug")
     @classmethod
