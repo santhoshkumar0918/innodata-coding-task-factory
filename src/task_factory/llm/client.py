@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import dataclass
 from typing import Any, Callable, Protocol, TypeVar
 
-from openai import OpenAI
+from openai import APIConnectionError, BadRequestError, InternalServerError, OpenAI, RateLimitError
 from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)
@@ -62,7 +63,7 @@ class OpenAIChatBackend:
 
     def __init__(self, config: LLMConfig) -> None:
         self.config = config
-        self._client = OpenAI(base_url=config.base_url, api_key=config.api_key, timeout=60.0)
+        self._client = OpenAI(base_url=config.base_url, api_key=config.api_key, timeout=120.0)
 
     def complete(self, *, system: str, user: str) -> str:
         kwargs: dict[str, Any] = {
@@ -80,9 +81,21 @@ class OpenAIChatBackend:
         if "11434" in self.config.base_url or "ollama" in self.config.base_url.lower():
             kwargs["extra_body"] = {"options": {"num_ctx": self.config.num_ctx}}
 
-        resp = self._client.chat.completions.create(**kwargs)
-        content = resp.choices[0].message.content
-        return content or ""
+        for attempt in range(3):
+            try:
+                resp = self._client.chat.completions.create(**kwargs)
+                content = resp.choices[0].message.content
+                return content or ""
+            except BadRequestError:
+                if "response_format" in kwargs:
+                    kwargs.pop("response_format", None)
+                    continue
+                raise
+            except (APIConnectionError, RateLimitError, InternalServerError):
+                if attempt == 2:
+                    raise
+                time.sleep(5 * (attempt + 1))
+        return ""
 
 
 def _strip_json_fences(raw: str) -> str:

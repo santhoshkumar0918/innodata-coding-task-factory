@@ -118,6 +118,43 @@ def generate_diff_in_worktree(
         shutil.rmtree(wt_parent, ignore_errors=True)
 
 
+def _extract_relevant_context(
+    rel_path: str, text: str, proposal: FeatureProposal, max_chars: int = 8000
+) -> str:
+    """Return compact file or matching class/method slices capped at `max_chars`."""
+    lines = text.splitlines()
+    if len(text) <= max_chars:
+        return f"=== {rel_path} ===\n" + text
+
+    snippets = [f"=== {rel_path} (lines 1-50) ===\n" + "\n".join(lines[:50])]
+    blob = f"{proposal.title} {proposal.summary} {' '.join(proposal.requirements)}".lower()
+    keywords = {
+        w.strip(".,:;()`'\"")
+        for w in blob.split()
+        if len(w.strip(".,:;()`'\"")) >= 4
+    }
+    used_ranges: list[tuple[int, int]] = [(0, 50)]
+
+    for idx, line in enumerate(lines):
+        stripped = line.lstrip()
+        if not stripped.startswith(("class ", "def ")):
+            continue
+        lower_line = stripped.lower()
+        if any(kw in lower_line for kw in keywords):
+            start = max(0, idx - 2)
+            end = min(len(lines), idx + 45)
+            if any(s <= start <= e for s, e in used_ranges):
+                continue
+            used_ranges.append((start, end))
+            snippets.append(
+                f"=== {rel_path} (lines {start + 1}-{end}) ===\n"
+                + "\n".join(lines[start:end])
+            )
+            if len(snippets) >= 4:
+                break
+    return "\n\n".join(snippets)[:max_chars]
+
+
 def author_task_spec_first(
     *,
     proposal: FeatureProposal,
@@ -155,8 +192,9 @@ def author_task_spec_first(
         backend=backend,
         config=config,
         system=(
-            "Write standalone pytest tests (test_feature.py) derived strictly from instruction.md. "
-            "Cover every numbered requirement and at least one error/validation path. "
+            "Write 6 to 10 concise, standalone pytest tests (test_feature.py) derived strictly from instruction.md. "
+            "Every test MUST test the NEW feature so it fails on the unmodified repository, "
+            "covering each numbered requirement and at least one error/validation path. "
             "No network calls. "
             'Return ONLY JSON with exact top-level key "test_code" (string).'
         ),
@@ -167,54 +205,55 @@ def author_task_spec_first(
     )
     fail_to_pass = extract_test_nodeids(tests.test_code)
 
-    # Step 5c: Reference edits against base_commit
-    file_contexts: list[str] = []
+    # Step 5c: Reference edits against base_commit (normalize target_files & retry on patch error)
+    resolved_files: list[str] = []
     for rel_path in proposal.target_files:
-        p = repo_path / rel_path
-        if p.exists():
-            text = p.read_text(encoding="utf-8", errors="ignore")
-            lines = text.splitlines()
-            # Include full file if <= 800 lines; otherwise include head + relevant class/def slices
-            if len(lines) <= 800:
-                file_contexts.append(f"=== {rel_path} ===\n" + "\n".join(lines))
-            else:
-                snippets = [f"=== {rel_path} (lines 1-120) ===\n" + "\n".join(lines[:120])]
-                keywords = [w.lower() for w in proposal.summary.split() if len(w) > 4][:6]
-                for idx, line in enumerate(lines):
-                    if line.lstrip().startswith(("class ", "def ")) and any(
-                        kw in line.lower() for kw in keywords
-                    ):
-                        start = max(0, idx - 5)
-                        end = min(len(lines), idx + 80)
-                        snippets.append(
-                            f"=== {rel_path} (lines {start + 1}-{end}) ===\n"
-                            + "\n".join(lines[start:end])
-                        )
-                        if len(snippets) >= 6:
-                            break
-                file_contexts.extend(snippets)
+        if (repo_path / rel_path).exists():
+            resolved_files.append(rel_path)
+        elif (repo_path / "src" / "click" / f"{rel_path.removesuffix('.py')}.py").exists():
+            resolved_files.append(f"src/click/{rel_path.removesuffix('.py')}.py")
+    if not resolved_files and (repo_path / "src" / "click" / "core.py").exists():
+        resolved_files = ["src/click/core.py"]
 
-    edits_out = generate_structured(
-        backend=backend,
-        config=config,
-        system=(
-            "Implement the feature specified in instruction.md using exact search/replace edits. "
-            'Return ONLY JSON with key "edits": list of {"path": str, "search": str, "replace": str}. '
-            "Each `search` must match exact existing lines from the provided source context."
-        ),
-        user=(
-            f"Specification:\n{spec.instruction_md}\n\n"
-            f"Source context:\n" + "\n\n".join(file_contexts)
-        ),
-        schema=ReferenceEditsOutput,
-        prompt_version=f"{AUTHOR_PROMPT_VERSION}:patch",
-        on_record=on_record,
+    file_contexts: list[str] = []
+    for rel_path in resolved_files:
+        text = (repo_path / rel_path).read_text(encoding="utf-8", errors="ignore")
+        file_contexts.append(_extract_relevant_context(rel_path, text, proposal))
+
+    patch_user = (
+        f"Specification:\n{spec.instruction_md}\n\n"
+        f"Allowed target files: {', '.join(resolved_files)}\n"
+        f"Source context:\n" + "\n\n".join(file_contexts)
     )
-    patch_diff = generate_diff_in_worktree(
-        repo_path=repo_path,
-        base_commit=base_commit,
-        edits=edits_out.edits,
-    )
+    last_patch_err: Exception | None = None
+    patch_diff = ""
+    for _ in range(2):
+        edits_out = generate_structured(
+            backend=backend,
+            config=config,
+            system=(
+                "Implement the feature specified in instruction.md using exact search/replace edits "
+                "on the existing Python source files listed under Allowed target files (never edit instruction.md or tests). "
+                'Return ONLY JSON with key "edits": list of {"path": str, "search": str, "replace": str}. '
+                "Each `search` must match exact existing lines from the provided source context."
+            ),
+            user=patch_user,
+            schema=ReferenceEditsOutput,
+            prompt_version=f"{AUTHOR_PROMPT_VERSION}:patch",
+            on_record=on_record,
+        )
+        try:
+            patch_diff = generate_diff_in_worktree(
+                repo_path=repo_path,
+                base_commit=base_commit,
+                edits=edits_out.edits,
+            )
+            break
+        except Exception as exc:
+            last_patch_err = exc
+            patch_user = f"{patch_user}\n\nPrevious edit failed ({exc}). Use exact file paths and exact `search` text."
+    else:
+        raise RuntimeError(f"Reference patch failed: {last_patch_err}")
 
     return AuthoredTask(
         proposal=proposal,
@@ -222,4 +261,59 @@ def author_task_spec_first(
         feature_test_code=tests.test_code,
         fail_to_pass=fail_to_pass,
         patch_diff=patch_diff,
+    )
+
+
+def regenerate_patch_from_feedback(
+    *,
+    proposal: FeatureProposal,
+    instruction_md: str,
+    feature_test_code: str,
+    previous_diff: str,
+    failure_log: str,
+    repo_path: Path,
+    base_commit: str,
+    backend: ChatBackend,
+    config: LLMConfig,
+    on_record: Callable[[LLMCallRecord], None] | None = None,
+) -> str:
+    """Regenerate reference patch using failing Docker oracle test output."""
+    resolved_files: list[str] = []
+    for rel_path in proposal.target_files:
+        if (repo_path / rel_path).exists():
+            resolved_files.append(rel_path)
+        elif (repo_path / "src" / "click" / f"{rel_path.removesuffix('.py')}.py").exists():
+            resolved_files.append(f"src/click/{rel_path.removesuffix('.py')}.py")
+    if not resolved_files and (repo_path / "src" / "click" / "core.py").exists():
+        resolved_files = ["src/click/core.py"]
+
+    file_contexts: list[str] = []
+    for rel_path in resolved_files:
+        text = (repo_path / rel_path).read_text(encoding="utf-8", errors="ignore")
+        file_contexts.append(_extract_relevant_context(rel_path, text, proposal))
+
+    edits_out = generate_structured(
+        backend=backend,
+        config=config,
+        system=(
+            "Fix the reference implementation so all feature tests AND existing regression tests pass. "
+            "Only edit existing Python files under Allowed target files. "
+            'Return ONLY JSON with key "edits": list of {"path": str, "search": str, "replace": str}.'
+        ),
+        user=(
+            f"Specification:\n{instruction_md[:3000]}\n\n"
+            f"Feature tests:\n{feature_test_code[:2500]}\n\n"
+            f"Previous diff:\n{previous_diff[:1500]}\n\n"
+            f"Oracle test failures:\n{failure_log[-1500:]}\n\n"
+            f"Allowed target files: {', '.join(resolved_files)}\n"
+            f"Source context:\n" + "\n\n".join(file_contexts)[:6000]
+        ),
+        schema=ReferenceEditsOutput,
+        prompt_version=f"{AUTHOR_PROMPT_VERSION}:patch_fix",
+        on_record=on_record,
+    )
+    return generate_diff_in_worktree(
+        repo_path=repo_path,
+        base_commit=base_commit,
+        edits=edits_out.edits,
     )
