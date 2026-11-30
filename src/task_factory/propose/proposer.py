@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from typing import Callable, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from task_factory.llm.client import ChatBackend, LLMCallRecord, LLMConfig, generate_structured
 from task_factory.map.mapper import RepoMap
@@ -39,6 +40,14 @@ class FeatureProposal(BaseModel):
     new_symbols: list[str] = Field(min_length=1)
     requirements: list[str] = Field(min_length=2)
 
+    @field_validator("task_slug")
+    @classmethod
+    def _sanitize_ascii_slug(cls, v: str) -> str:
+        cleaned = re.sub(r"[^a-z0-9-]+", "-", v.lower()).strip("-")
+        if len(cleaned) < 3:
+            raise ValueError(f"task_slug {v!r} sanitized to <3 chars")
+        return cleaned[:60]
+
 
 class ProposalBatch(BaseModel):
     """Structured list of candidate feature proposals."""
@@ -61,7 +70,9 @@ def propose_features(
     system = (
         "You are a senior Python library architect designing brand-new feature tasks "
         "for an evaluation benchmark. Propose ONLY new features or behaviour additions "
-        "(NEVER bug fixes). Return strictly valid JSON matching the schema."
+        "(NEVER bug fixes). Use ONLY Python standard library and existing `click` code "
+        "(NEVER require new third-party packages like orjson, rich, yaml, pydantic). "
+        "Return strictly valid JSON matching the schema."
     )
     user = (
         f"Propose {count} candidate new features for this Python package.\n"

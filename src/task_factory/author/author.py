@@ -166,12 +166,23 @@ def author_task_spec_first(
 ) -> AuthoredTask:
     """Run the 3-step spec-first authoring flow: spec -> tests -> reference diff."""
     # Step 5a: Spec (instruction.md)
+    api_hints: list[str] = []
+    for rel_path in proposal.target_files:
+        p = repo_path / rel_path
+        if p.exists():
+            for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+                s = line.strip()
+                if s.startswith(("class ", "def __init__")):
+                    api_hints.append(f"{rel_path}: {s}")
+                    if len(api_hints) >= 20:
+                        break
+
     spec = generate_structured(
         backend=backend,
         config=config,
         system=(
             "Write a clear, self-contained feature specification (instruction.md) for /app. "
-            "Include numbered requirements (1., 2., ...), exact public API names, and error cases. "
+            "Include numbered requirements (1., 2., ...), exact public API names matching existing signatures, and error cases. "
             "Do NOT include implementation code or test names. "
             'Return ONLY JSON with exact top-level key "instruction_md" (string).'
         ),
@@ -179,6 +190,7 @@ def author_task_spec_first(
             f"Title: {proposal.title}\n"
             f"Summary: {proposal.summary}\n"
             f"Target files: {', '.join(proposal.target_files)}\n"
+            f"Existing class/init signatures:\n" + "\n".join(api_hints) + "\n"
             f"New public symbols: {', '.join(proposal.new_symbols)}\n"
             f"Requirements:\n" + "\n".join(f"- {r}" for r in proposal.requirements)
         ),
@@ -234,6 +246,7 @@ def author_task_spec_first(
             system=(
                 "Implement the feature specified in instruction.md using exact search/replace edits "
                 "on the existing Python source files listed under Allowed target files (never edit instruction.md or tests). "
+                "Use ONLY Python standard library (never import uninstalled third-party packages like orjson, rich, yaml). "
                 'Return ONLY JSON with key "edits": list of {"path": str, "search": str, "replace": str}. '
                 "Each `search` must match exact existing lines from the provided source context."
             ),
@@ -292,28 +305,38 @@ def regenerate_patch_from_feedback(
         text = (repo_path / rel_path).read_text(encoding="utf-8", errors="ignore")
         file_contexts.append(_extract_relevant_context(rel_path, text, proposal))
 
-    edits_out = generate_structured(
-        backend=backend,
-        config=config,
-        system=(
-            "Fix the reference implementation so all feature tests AND existing regression tests pass. "
-            "Only edit existing Python files under Allowed target files. "
-            'Return ONLY JSON with key "edits": list of {"path": str, "search": str, "replace": str}.'
-        ),
-        user=(
-            f"Specification:\n{instruction_md[:3000]}\n\n"
-            f"Feature tests:\n{feature_test_code[:2500]}\n\n"
-            f"Previous diff:\n{previous_diff[:1500]}\n\n"
-            f"Oracle test failures:\n{failure_log[-1500:]}\n\n"
-            f"Allowed target files: {', '.join(resolved_files)}\n"
-            f"Source context:\n" + "\n\n".join(file_contexts)[:6000]
-        ),
-        schema=ReferenceEditsOutput,
-        prompt_version=f"{AUTHOR_PROMPT_VERSION}:patch_fix",
-        on_record=on_record,
+    patch_user = (
+        f"Specification:\n{instruction_md[:3000]}\n\n"
+        f"Feature tests:\n{feature_test_code[:2500]}\n\n"
+        f"Previous diff (for reference of what failed):\n{previous_diff[:1500]}\n\n"
+        f"Oracle test failures:\n{failure_log[-1500:]}\n\n"
+        f"Allowed target files: {', '.join(resolved_files)}\n"
+        f"Original unmodified Source context (your `search` MUST match these exact lines):\n"
+        + "\n\n".join(file_contexts)[:6000]
     )
-    return generate_diff_in_worktree(
-        repo_path=repo_path,
-        base_commit=base_commit,
-        edits=edits_out.edits,
-    )
+    last_err: Exception | None = None
+    for _ in range(2):
+        edits_out = generate_structured(
+            backend=backend,
+            config=config,
+            system=(
+                "Fix the reference implementation so all feature tests AND existing regression tests pass. "
+                "Only edit existing Python files under Allowed target files, using ONLY Python stdlib. "
+                "IMPORTANT: `search` MUST match the exact ORIGINAL lines in Source context (not Previous diff). "
+                'Return ONLY JSON with key "edits": list of {"path": str, "search": str, "replace": str}.'
+            ),
+            user=patch_user,
+            schema=ReferenceEditsOutput,
+            prompt_version=f"{AUTHOR_PROMPT_VERSION}:patch_fix",
+            on_record=on_record,
+        )
+        try:
+            return generate_diff_in_worktree(
+                repo_path=repo_path,
+                base_commit=base_commit,
+                edits=edits_out.edits,
+            )
+        except Exception as exc:
+            last_err = exc
+            patch_user = f"{patch_user}\n\nPrevious edit failed ({exc}). Match exact lines from Original Source context."
+    raise RuntimeError(f"Patch retry failed: {last_err}")
