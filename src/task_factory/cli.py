@@ -12,12 +12,12 @@ from typing import Sequence
 
 from dotenv import load_dotenv
 
-from task_factory.author.author import author_task_spec_first
+from task_factory.author.author import author_task_spec_first, regenerate_patch_from_feedback
 from task_factory.gates.alignment import check_spec_alignment
 from task_factory.gates.flakiness import check_flakiness
 from task_factory.gates.hygiene import check_hygiene
 from task_factory.gates.mutation import run_mutation_gate
-from task_factory.harbor.package import HarborTaskSpec, write_harbor_package
+from task_factory.harbor.package import HarborTaskSpec, render_solve_sh, write_harbor_package
 from task_factory.harness.runner import validate_task_package
 from task_factory.llm.client import LLMCallRecord, LLMConfig, OpenAIChatBackend
 from task_factory.map.mapper import map_python_package
@@ -103,7 +103,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             repo_map=repo_map,
             backend=backend,
             config=llm_cfg,
-            count=max(args.n + 3, 8),
+            count=max(args.n * 3, 12),
             on_record=llm_records.append,
         )
         selected, rejected = select_diverse_proposals(
@@ -155,6 +155,35 @@ def main(argv: Sequence[str] | None = None) -> int:
                 out_dir=out_dir / "validation" / prop.task_slug,
                 harbor_bin=args.harbor_bin,
             )
+            current_diff = authored.patch_diff
+            for retry_idx in range(1, 3):
+                if oracle_res.valid:
+                    break
+                stdout_files = sorted((out_dir / "validation" / prop.task_slug / "oracle").rglob("verifier/test-stdout.txt"))
+                fail_log = stdout_files[-1].read_text(errors="ignore") if stdout_files else (oracle_res.failure_detail or "")
+                print(f"[Stage 6] ({idx}/{len(selected)}) Oracle={oracle_res.reward}; retrying patch ({retry_idx}/2)...", flush=True)
+                try:
+                    current_diff = regenerate_patch_from_feedback(
+                        proposal=prop,
+                        instruction_md=authored.instruction_md,
+                        feature_test_code=authored.feature_test_code,
+                        previous_diff=current_diff,
+                        failure_log=fail_log,
+                        repo_path=repo_path,
+                        base_commit=args.commit,
+                        backend=backend,
+                        config=llm_cfg,
+                        on_record=llm_records.append,
+                    )
+                    (task_dir / "solution" / "solve.sh").write_text(render_solve_sh(current_diff))
+                    nop_res, oracle_res = validate_task_package(
+                        task_dir=task_dir,
+                        out_dir=out_dir / "validation" / prop.task_slug,
+                        harbor_bin=args.harbor_bin,
+                    )
+                except Exception as exc:
+                    print(f"[Stage 6] Patch retry {retry_idx} failed for {prop.task_slug}: {exc}", flush=True)
+                    break
             is_valid = nop_res.valid and oracle_res.valid
             print(f"[Stage 6] {prop.task_slug}: valid={is_valid} nop={nop_res.reward} oracle={oracle_res.reward}", flush=True)
             write_task_evidence(

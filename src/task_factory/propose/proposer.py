@@ -67,7 +67,8 @@ def propose_features(
         f"Propose {count} candidate new features for this Python package.\n"
         f"Modules: {', '.join(repo_map.modules)}\n"
         f"Sample public API:\n" + "\n".join(f"- {s}" for s in sample_symbols) + "\n\n"
-        f"Spread proposals across all 5 buckets: {', '.join(VARIATION_BUCKETS)}.\n"
+        f"Spread proposals evenly across all 5 buckets: {', '.join(VARIATION_BUCKETS)}.\n"
+        "Use full repo-relative paths in `target_files` (e.g. `src/click/core.py`, `src/click/formatting.py`).\n"
         "Return JSON with top-level key `proposals`, each having: "
         "`task_slug`, `title`, `bucket`, `summary`, `target_files`, `new_symbols`, `requirements`."
     )
