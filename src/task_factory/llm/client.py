@@ -59,11 +59,29 @@ class ChatBackend(Protocol):
 
 
 class OpenAIChatBackend:
-    """OpenAI-compatible backend (works with Ollama /v1 and hosted endpoints)."""
+    """OpenAI-compatible backend (works with Ollama /v1 and hosted endpoints).
+
+    Supports comma-separated keys in `OPENAI_API_KEY` (or `OPENAI_API_KEYS`)
+    and automatically rotates to the next key on HTTP 429 rate-limit errors.
+    """
 
     def __init__(self, config: LLMConfig) -> None:
         self.config = config
-        self._client = OpenAI(base_url=config.base_url, api_key=config.api_key, timeout=120.0)
+        extra_keys = os.environ.get("OPENAI_API_KEYS", "")
+        raw_keys = f"{config.api_key},{extra_keys}" if extra_keys else config.api_key
+        self._keys = [k.strip() for k in raw_keys.split(",") if k.strip()] or [config.api_key]
+        self._key_idx = 0
+        self._client = self._make_client(self._keys[0])
+
+    def _make_client(self, api_key: str) -> OpenAI:
+        return OpenAI(base_url=self.config.base_url, api_key=api_key, timeout=120.0)
+
+    def _rotate_key(self) -> bool:
+        if len(self._keys) <= 1:
+            return False
+        self._key_idx = (self._key_idx + 1) % len(self._keys)
+        self._client = self._make_client(self._keys[self._key_idx])
+        return True
 
     def complete(self, *, system: str, user: str) -> str:
         kwargs: dict[str, Any] = {
@@ -81,7 +99,8 @@ class OpenAIChatBackend:
         if "11434" in self.config.base_url or "ollama" in self.config.base_url.lower():
             kwargs["extra_body"] = {"options": {"num_ctx": self.config.num_ctx}}
 
-        for attempt in range(3):
+        max_attempts = max(3, len(self._keys) + 1)
+        for attempt in range(max_attempts):
             try:
                 resp = self._client.chat.completions.create(**kwargs)
                 content = resp.choices[0].message.content
@@ -91,8 +110,13 @@ class OpenAIChatBackend:
                     kwargs.pop("response_format", None)
                     continue
                 raise
-            except (APIConnectionError, RateLimitError, InternalServerError):
-                if attempt == 2:
+            except RateLimitError:
+                if attempt == max_attempts - 1:
+                    raise
+                if not self._rotate_key():
+                    time.sleep(5 * (attempt + 1))
+            except (APIConnectionError, InternalServerError):
+                if attempt == max_attempts - 1:
                     raise
                 time.sleep(5 * (attempt + 1))
         return ""

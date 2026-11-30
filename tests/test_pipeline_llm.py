@@ -1,7 +1,7 @@
 import pytest
 from pydantic import BaseModel
 
-from task_factory.llm.client import LLMCallRecord, LLMConfig, generate_structured
+from task_factory.llm.client import LLMCallRecord, LLMConfig, OpenAIChatBackend, generate_structured
 
 
 class _DemoSchema(BaseModel):
@@ -62,3 +62,14 @@ def test_generate_structured_fails_closed_after_max_retries() -> None:
             prompt_version="v1",
             max_retries=2,
         )
+
+
+def test_openai_chat_backend_key_rotation(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEYS", "k2,k3")
+    cfg = LLMConfig(base_url="https://api.groq.com/openai/v1", api_key="k1", model="m1")
+    backend = OpenAIChatBackend(cfg)
+    assert backend._keys == ["k1", "k2", "k3"]
+    assert backend._rotate_key() is True
+    assert backend._key_idx == 1
+    assert backend._rotate_key() is True
+    assert backend._key_idx == 2
