@@ -37,6 +37,7 @@ runs/
 repos/
 jobs/
 *.log
+.agents/
 
 # OS / Editor
 .DS_Store
