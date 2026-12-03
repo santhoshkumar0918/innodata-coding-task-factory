@@ -142,6 +142,11 @@ def generate_diff_in_worktree(
                 raise FileNotFoundError(f"Target file not found at base_commit: {edit.path}")
             content = target.read_text(encoding="utf-8")
             updated = _apply_search_replace(content, edit.search, edit.replace, edit.path)
+            if rel.suffix == ".py":
+                try:
+                    ast.parse(updated, filename=str(rel))
+                except SyntaxError as exc:
+                    raise ValueError(f"Invalid Python syntax in {edit.path}: {exc}") from exc
             target.write_text(updated, encoding="utf-8")
 
         diff_proc = subprocess.run(
@@ -163,53 +168,153 @@ def generate_diff_in_worktree(
         shutil.rmtree(wt_parent, ignore_errors=True)
 
 
+_STOPWORDS = frozenset(
+    {
+        "allow",
+        "check",
+        "click",
+        "default",
+        "defaults",
+        "during",
+        "error",
+        "feature",
+        "files",
+        "from",
+        "function",
+        "functions",
+        "handling",
+        "invalid",
+        "method",
+        "methods",
+        "must",
+        "raise",
+        "raises",
+        "return",
+        "rule",
+        "support",
+        "that",
+        "this",
+        "user",
+        "using",
+        "value",
+        "values",
+        "when",
+        "with",
+    }
+)
+
+
+def _slice_lines(lines: list[str], start_1: int, end_1: int) -> str:
+    start_0 = max(0, start_1 - 1)
+    end_0 = min(len(lines), end_1)
+    return "\n".join(lines[start_0:end_0])
+
+
 def _extract_relevant_context(
-    rel_path: str, text: str, proposal: FeatureProposal, max_chars: int = 28000
+    rel_path: str,
+    text: str,
+    proposal: FeatureProposal,
+    max_chars: int = 24000,
+    extra_query: str = "",
 ) -> str:
-    """Return compact file or matching class/method slices capped at `max_chars`."""
+    """Return compact file or AST-targeted class/method slices capped at `max_chars`."""
     lines = text.splitlines()
     if len(text) <= max_chars:
         return f"=== {rel_path} ===\n" + text
 
-    head_end = min(60, len(lines))
-    snippets = [f"=== {rel_path} (lines 1-{head_end}) ===\n" + "\n".join(lines[:head_end])]
-    blob = f"{proposal.title} {proposal.summary} {' '.join(proposal.requirements)} {' '.join(proposal.new_symbols)}".lower()
-    keywords = {
-        w.strip(".,:;()`'\"")
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return f"=== {rel_path} (lines 1-120) ===\n" + "\n".join(lines[:120])
+
+    # Extract explicit symbol targets (e.g. "core.Group.add_alias" -> "group", "add_alias")
+    symbol_tokens: set[str] = set()
+    for sym in proposal.new_symbols:
+        for part in sym.replace(".", " ").split():
+            tok = part.strip().lower()
+            if len(tok) >= 3:
+                symbol_tokens.add(tok)
+
+    blob = f"{proposal.title} {proposal.summary} {' '.join(proposal.requirements)} {extra_query}".lower()
+    query_tokens = {
+        w.strip(".,:;()`'\"[]*")
         for w in blob.split()
-        if len(w.strip(".,:;()`'\"")) >= 4
+        if len(w.strip(".,:;()`'\"[]*")) >= 4 and w.strip(".,:;()`'\"[]*") not in _STOPWORDS
     }
-    used_ranges: list[tuple[int, int]] = [(0, head_end)]
 
-    for idx, line in enumerate(lines):
-        stripped = line.lstrip()
-        if not stripped.startswith(("class ", "def ")):
-            continue
-        lower_line = stripped.lower()
-        is_init = stripped.startswith("def __init__(")
-        is_key_entry = stripped.startswith("class ") or is_init
-        kw_match = any(kw in lower_line for kw in keywords)
-        if is_key_entry or kw_match:
-            start = max(0, idx - 2)
-            span = 80 if kw_match else (45 if is_init else 35)
-            end = min(len(lines), idx + span)
-            if any(s <= start <= e for s, e in used_ranges):
+    candidates: list[tuple[int, int, int, str]] = []  # (score, start_1, end_1, label)
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            cname = node.name.lower()
+            class_score = 10 if cname in symbol_tokens else (4 if cname in query_tokens else 0)
+            if node.name.startswith("_") and class_score == 0:
                 continue
-            used_ranges.append((start, end))
-            snippets.append(
-                f"=== {rel_path} (lines {start + 1}-{end}) ===\n"
-                + "\n".join(lines[start:end])
-            )
-            if len("\n\n".join(snippets)) >= max_chars or len(snippets) >= 20:
-                break
+            class_end = node.end_lineno or node.lineno
+            # Find class header up to __init__ or first method
+            first_method_line = class_end
+            methods: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
+            for item in node.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    methods.append(item)
+                    if item.lineno < first_method_line:
+                        first_method_line = item.lineno
+            header_end = min(class_end, max(node.lineno, first_method_line - 1))
+            if class_score > 0 and header_end >= node.lineno:
+                candidates.append(
+                    (class_score + 5, node.lineno, header_end, f"class {node.name} header")
+                )
 
-    tail_start = max(head_end, len(lines) - 60)
-    if not any(s <= tail_start <= e for s, e in used_ranges):
-        snippets.append(
-            f"=== {rel_path} (lines {tail_start + 1}-{len(lines)}) ===\n"
-            + "\n".join(lines[tail_start:])
-        )
-    return "\n\n".join(snippets)[:max_chars]
+            for m in methods:
+                mname = m.name.lower()
+                if m.name.startswith("_") and m.name != "__init__":
+                    m_score = 3 if mname in symbol_tokens else 0
+                else:
+                    m_score = class_score
+                    if m.name == "__init__" and class_score > 0:
+                        m_score += 6
+                    if mname in symbol_tokens:
+                        m_score += 8
+                    elif any(tok in mname for tok in query_tokens):
+                        m_score += 4
+                if m_score > 0:
+                    m_end = min(m.end_lineno or (m.lineno + 60), m.lineno + 90)
+                    candidates.append((m_score, m.lineno, m_end, f"{node.name}.{m.name}"))
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            fname = node.name.lower()
+            if node.name.startswith("_") and fname not in symbol_tokens:
+                continue
+            f_score = 8 if fname in symbol_tokens else (4 if any(t in fname for t in query_tokens) else 0)
+            if f_score > 0:
+                f_end = min(node.end_lineno or (node.lineno + 60), node.lineno + 90)
+                candidates.append((f_score, node.lineno, f_end, node.name))
+
+    # Select top-scoring non-overlapping blocks within budget, then sort in file order
+    candidates.sort(key=lambda c: (-c[0], c[1]))
+    first_top_line = min((n.lineno for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))), default=45)
+    header_limit = min(45, max(0, first_top_line - 1))
+    chosen: list[tuple[int, int, str]] = []
+    budget = max_chars
+    if header_limit > 0:
+        header_txt = _slice_lines(lines, 1, header_limit)
+        if len(header_txt) + 60 < budget:
+            chosen.append((1, header_limit, "imports/header"))
+            budget -= len(header_txt) + 60
+
+    for _score, start_1, end_1, label in candidates:
+        if any(s <= start_1 <= e or s <= end_1 <= e for s, e, _ in chosen):
+            continue
+        snippet = _slice_lines(lines, start_1, end_1)
+        if len(snippet) + 60 > budget:
+            continue
+        chosen.append((start_1, end_1, label))
+        budget -= len(snippet) + 60
+
+    chosen.sort(key=lambda c: c[0])
+    parts = [
+        f"=== {rel_path} (lines {s}-{e}: {lbl}) ===\n{_slice_lines(lines, s, e)}"
+        for s, e, lbl in chosen
+    ]
+    return "\n\n".join(parts)[:max_chars]
 
 
 def author_task_spec_first(
@@ -266,9 +371,11 @@ def author_task_spec_first(
         config=config,
         system=(
             "Write 6 to 10 concise, standalone top-level pytest `def test_*` functions (test_feature.py) derived strictly from instruction.md. "
-            "Every single test MUST test the NEW feature so it fails on the unmodified repository (do NOT write tests that pass on existing behavior alone), "
-            "covering each numbered requirement and at least one error/validation path. "
-            "Use valid existing Click APIs (e.g., pass a real click.Command('cli') to click.Context, never Context(None); use raw strings r'...' for regexes). "
+            "test_feature.py runs standalone outside /app/tests (do NOT assume conftest.py fixtures like `runner`; "
+            "instantiate CliRunner() directly or define local fixtures). "
+            "Use valid public Click APIs (e.g., pass a real click.Command('cli') to click.Context, never Context(None); use raw strings r'...' for regexes), "
+            "CliRunner().invoke(..., input=...), or click.termui.visible_prompt_func/builtins.input rather than nonexistent internal attributes. "
+            "Every single test MUST fail on the unmodified repository (never catch bare `Exception` when asserting ValueError/KeyError). "
             "No network calls. "
             'Return ONLY JSON with exact top-level key "test_code" (string).'
         ),
@@ -295,7 +402,11 @@ def author_task_spec_first(
     file_contexts: list[str] = []
     for rel_path in resolved_files:
         text = (repo_path / rel_path).read_text(encoding="utf-8", errors="ignore")
-        file_contexts.append(_extract_relevant_context(rel_path, text, proposal))
+        file_contexts.append(
+            _extract_relevant_context(
+                rel_path, text, proposal, extra_query=spec.instruction_md
+            )
+        )
 
     patch_user = (
         f"Specification:\n{spec.instruction_md}\n\n"
@@ -311,6 +422,8 @@ def author_task_spec_first(
             system=(
                 "Implement the feature specified in instruction.md using exact search/replace edits "
                 "on the existing Python source files listed under Allowed target files (never edit instruction.md or tests). "
+                "Keep each search/replace block minimal (3-15 lines around the change). "
+                "When defining a subclass (e.g. class Sub(Base):), place it AFTER the base class definition in the file. "
                 "Use ONLY Python standard library (never import uninstalled third-party packages like orjson, rich, yaml). "
                 'Return ONLY JSON with key "edits": list of {"path": str, "search": str, "replace": str}. '
                 "Each `search` must match exact existing lines from the provided source context."
@@ -368,7 +481,11 @@ def regenerate_patch_from_feedback(
     file_contexts: list[str] = []
     for rel_path in resolved_files:
         text = (repo_path / rel_path).read_text(encoding="utf-8", errors="ignore")
-        file_contexts.append(_extract_relevant_context(rel_path, text, proposal))
+        file_contexts.append(
+            _extract_relevant_context(
+                rel_path, text, proposal, extra_query=instruction_md
+            )
+        )
 
     log_excerpt = (
         failure_log

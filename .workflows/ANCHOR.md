@@ -3,7 +3,7 @@
 > This file is state, not rules. Workflow rules and routing live in `.workflows/AGENTS.md` and `agents.md`.
 > Update this file as meaningful chunks complete so a fresh agent can resume from it alone.
 
-**Last updated:** 2026-11-30 12:53 IST — **Phase 5 blocked on Gemini Free Tier daily quota (20 req/day).** Stages 1–4 succeeded (`runs/final_5/profile/`, `repo_map.json`, 5 selected proposals); Stage 5 hit `429 RESOURCE_EXHAUSTED` (`retryDelay: 2924s`). Fixed `json_object` mode, 60s timeout, relevant source-slice context in `author.py`, and stage logging in `cli.py`. Ready to resume Phase 5 with Groq/NVIDIA NIM/Ollama or after Gemini quota reset.
+**Last updated:** 2026-12-03 18:26 IST — **Phase 5 Docker 3x + G3/G4/G6 complete (`5/5` valid in Docker `linux/x86_64`); `harbor run` CLI check pending `docker-compose`.** Generated `runs/final_5/EVIDENCE_REPORT.md`, `runs/final_5/run_summary.json`, `runs/final_5/evidence/*.json`, and updated `README.md` with declared model `gemini-flash-lite-latest` and honest manual fix notes.
 
 ## Read this first
 
@@ -43,18 +43,16 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## In progress right now
 
-- **Phase 5 (2026-11-30 12:53 IST — blocked on LLM quota):**
-  - Stages 1–4 succeeded on `runs/final_5/` (`profile/`, `repo_map.json`, 5 distinct proposals selected via `gemini-3-flash-preview`).
-  - Stage 5 hit Gemini Free Tier `429` (`GenerateRequestsPerDayPerProjectPerModel-FreeTier: 20`, retry in ~48m).
-  - Ollama is installed at `/opt/homebrew/bin/ollama` (not currently running).
+- **Phase 5 & Phase 6 (2026-12-03 18:26 IST — Docker `linux/x86_64` validation 5/5 green; Harbor Compose check pending `docker-compose`):**
+  - Docker `29.9.0 x86_64` verified (`newgrp docker`). All 5 tasks in `runs/final_5/tasks/` passed 3x `nop` (`0.0`, `P2P_EXIT=0`), 3x `oracle` (`1.0`, `P2P_EXIT=0`), `G3_mutation` (`0.8667`, `0.80`, `0.80`, `1.0`, `1.0`), `G4_spec_alignment` (structural), and `G6_hygiene`.
+  - Deliverables written: `runs/final_5/EVIDENCE_REPORT.md`, `runs/final_5/run_summary.json`, `runs/final_5/evidence/*.json`, `runs/final_5/docker_val/*`, and `README.md` updated.
+  - Pipeline improvements: `src/task_factory/author/author.py`, `src/task_factory/llm/client.py`, `src/task_factory/gates/mutation.py`, `src/task_factory/cli.py`, `tests/test_pipeline_{author,llm}.py`, `.gitignore` (`.agents/` ignored).
+  - **Remaining gap for `harbor run`:** `harbor run` requires `docker compose` (`sudo pacman -S docker-compose docker-buildx`).
 
 ## Next task
 
-1. **Resume Phase 5 (once LLM quota/provider is ready — Groq, NVIDIA NIM, Ollama, or Gemini after reset):**
-   - Run `.venv/bin/factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --seed 42 --out runs/final_5 --pytest-bin /Users/santhoshkumar0918/Documents/hack/innodata/repos/.click-venv/bin/pytest --harbor-bin /Users/santhoshkumar0918/Documents/hack/innodata/.venv/bin/harbor --skip-profile`.
-   - Run G3 (`--with-mutation`) and G5 (`--with-flakiness`) on all 5 tasks and document any manual fixes.
-2. **Phase 6 (Linux x86_64 validation & submission):**
-   - Run `--platform linux/amd64` / Linux reference runner check from fresh clone and record demo video.
+1. Install `docker-compose` + `docker-buildx` (`sudo pacman -S docker-compose docker-buildx`) and run `.venv/bin/factory validate --task "$t" --out "runs/final_5/full_val/$(basename "$t")" --harbor-bin "$(pwd)/.venv/bin/harbor" --with-mutation --with-flakiness` for all 5 tasks.
+2. Record the end-to-end walkthrough demo video for Phase 6 submission.
 
 ## Durable facts
 

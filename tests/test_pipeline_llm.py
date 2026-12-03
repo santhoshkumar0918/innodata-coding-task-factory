@@ -73,3 +73,16 @@ def test_openai_chat_backend_key_rotation(monkeypatch: pytest.MonkeyPatch) -> No
     assert backend._key_idx == 1
     assert backend._rotate_key() is True
     assert backend._key_idx == 2
+
+
+def test_llm_config_gemini_env_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+    monkeypatch.setenv("GEMINI_API_KEY", "g1,g2")
+    monkeypatch.setenv("MODEL_NAME", "gemini-flash-lite-latest")
+    cfg = LLMConfig.from_env(seed=42)
+    assert cfg.base_url == "https://generativelanguage.googleapis.com/v1beta/openai/"
+    assert cfg.model == "gemini-flash-lite-latest"
+    backend = OpenAIChatBackend(cfg)
+    assert backend._keys == ["g1", "g2"]
