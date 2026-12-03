@@ -74,6 +74,31 @@ def extract_test_nodeids(test_code: str, filename: str = "test_feature.py") -> l
     return names
 
 
+def _replace_block_with_fallback(content: str, search: str, replace: str) -> str:
+    """Replace `search` in `content`, falling back to a unique line-trimmed match."""
+    if search in content:
+        return content.replace(search, replace, 1)
+
+    src_lines = content.splitlines(keepends=True)
+    search_lines = [ln.strip() for ln in search.splitlines()]
+    if not search_lines:
+        raise ValueError("Empty search block")
+
+    matches: list[int] = []
+    n = len(search_lines)
+    for idx in range(len(src_lines) - n + 1):
+        window = [src_lines[idx + j].strip() for j in range(n)]
+        if window == search_lines:
+            matches.append(idx)
+
+    if len(matches) == 1:
+        i = matches[0]
+        rep = replace if replace.endswith("\n") else replace + "\n"
+        return "".join(src_lines[:i]) + rep + "".join(src_lines[i + n :])
+
+    raise ValueError("Search block not found")
+
+
 def generate_diff_in_worktree(
     *,
     repo_path: Path,
@@ -101,9 +126,11 @@ def generate_diff_in_worktree(
             if not target.exists():
                 raise FileNotFoundError(f"Target file not found at base_commit: {edit.path}")
             content = target.read_text(encoding="utf-8")
-            if edit.search not in content:
-                raise ValueError(f"Search block not found in {edit.path}")
-            target.write_text(content.replace(edit.search, edit.replace, 1), encoding="utf-8")
+            try:
+                updated = _replace_block_with_fallback(content, edit.search, edit.replace)
+            except ValueError:
+                raise ValueError(f"Search block not found in {edit.path}") from None
+            target.write_text(updated, encoding="utf-8")
 
         diff_proc = subprocess.run(
             ["git", "-C", str(wt_dir), "diff"],

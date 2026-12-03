@@ -43,6 +43,13 @@ def test_generate_diff_in_worktree_and_reject_traversal(tmp_path: Path) -> None:
         edits=[FileEdit(path="src/mod.py", search="return 'hi'", replace="return 'hello'")],
     )
     assert "+    return 'hello'" in diff
+    # Line-trimmed fallback also works when indentation differs in search
+    diff_ws = generate_diff_in_worktree(
+        repo_path=repo,
+        base_commit=sha,
+        edits=[FileEdit(path="src/mod.py", search="def greet():\nreturn 'hi'", replace="def greet():\n    return 'hey'")],
+    )
+    assert "+    return 'hey'" in diff_ws
     # Original repo remains untouched
     assert "return 'hi'" in (repo / "src" / "mod.py").read_text()
 
