@@ -89,7 +89,9 @@ def propose_features(
         f"Spread proposals evenly across all 5 buckets: {', '.join(VARIATION_BUCKETS)}.\n"
         "Use full repo-relative paths in `target_files` (e.g. `src/click/core.py`, `src/click/formatting.py`).\n"
         "Return JSON with top-level key `proposals`, each having: "
-        "`task_slug`, `title`, `bucket`, `summary`, `target_files`, `new_symbols`, `requirements`."
+        "`task_slug` (str), `title` (str), `bucket` (one of the 5 buckets), `summary` (str), "
+        "`target_files` (non-empty list of paths), `new_symbols` (non-empty list of new symbol names), "
+        "`requirements` (non-empty list of 3-5 concrete behavioral requirement strings)."
     )
     batch = generate_structured(
         backend=backend,

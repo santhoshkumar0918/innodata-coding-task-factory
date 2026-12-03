@@ -77,7 +77,7 @@ class OpenAIChatBackend:
         return OpenAI(
             base_url=self.config.base_url,
             api_key=api_key,
-            timeout=180.0,
+            timeout=60.0,
             max_retries=0,
         )
 
@@ -103,6 +103,8 @@ class OpenAIChatBackend:
         # Ollama defaults to 2k context unless num_ctx is passed explicitly.
         if "11434" in self.config.base_url or "ollama" in self.config.base_url.lower():
             kwargs["extra_body"] = {"options": {"num_ctx": self.config.num_ctx}}
+        elif "integrate.api.nvidia.com" in self.config.base_url and "nemotron" in self.config.model.lower():
+            kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
 
         max_attempts = max(3, len(self._keys) + 1)
         for attempt in range(max_attempts):

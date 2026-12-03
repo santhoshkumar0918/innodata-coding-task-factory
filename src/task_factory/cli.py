@@ -22,7 +22,7 @@ from task_factory.harness.runner import validate_task_package
 from task_factory.llm.client import LLMCallRecord, LLMConfig, OpenAIChatBackend
 from task_factory.map.mapper import map_python_package
 from task_factory.profile.profiler import profile_repository
-from task_factory.propose.guards import select_diverse_proposals
+from task_factory.propose.guards import check_novelty, select_diverse_proposals
 from task_factory.propose.proposer import propose_features
 from task_factory.report.evidence import GateRecord, TaskEvidence, write_task_evidence
 
@@ -115,11 +115,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         print(f"[Stage 4] Selected {len(selected)} proposals ({len(rejected)} rejected).", flush=True)
 
-        # Stage 5 & 6: Author + Package + Validate
+        # Stage 5 & 6: Author + Package + Validate (with per-bucket fallback)
+        selected_slugs = {p.task_slug for p in selected}
+        fallbacks_by_bucket: dict[str, list[FeatureProposal]] = {}
+        for p in proposals:
+            if p.task_slug not in selected_slugs:
+                ok_novel, _ = check_novelty(proposal=p, repo_path=repo_path, base_commit=args.commit)
+                if ok_novel:
+                    fallbacks_by_bucket.setdefault(p.bucket, []).append(p)
+
         validated_tasks: list[str] = []
         author_failures: list[dict[str, str]] = []
-        for idx, prop in enumerate(selected, start=1):
-            print(f"[Stage 5] ({idx}/{len(selected)}) Authoring {prop.task_slug}...", flush=True)
+        queue = list(selected)
+        used_fallback_buckets: set[str] = set()
+        idx = 0
+        while idx < len(queue) and len(validated_tasks) < args.n:
+            prop = queue[idx]
+            idx += 1
+            print(f"[Stage 5] ({idx}/{len(queue)}) Authoring {prop.task_slug}...", flush=True)
             try:
                 authored = author_task_spec_first(
                     proposal=prop,
@@ -132,6 +145,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             except Exception as exc:
                 print(f"[Stage 5] Authoring failed for {prop.task_slug}: {exc}", flush=True)
                 author_failures.append({"task_slug": prop.task_slug, "reason": str(exc)})
+                if prop.bucket not in used_fallback_buckets and fallbacks_by_bucket.get(prop.bucket):
+                    used_fallback_buckets.add(prop.bucket)
+                    fb = fallbacks_by_bucket[prop.bucket].pop(0)
+                    print(f"[Stage 5] Queuing fallback {fb.task_slug} for bucket {prop.bucket}...", flush=True)
+                    queue.append(fb)
                 continue
             task_dir = out_dir / "tasks" / prop.task_slug
             write_harbor_package(
@@ -149,7 +167,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ),
                 task_dir,
             )
-            print(f"[Stage 6] ({idx}/{len(selected)}) Validating {prop.task_slug} in Docker...", flush=True)
+            print(f"[Stage 6] ({idx}/{len(queue)}) Validating {prop.task_slug} in Docker...", flush=True)
             nop_res, oracle_res = validate_task_package(
                 task_dir=task_dir,
                 out_dir=out_dir / "validation" / prop.task_slug,
@@ -161,7 +179,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     break
                 stdout_files = sorted((out_dir / "validation" / prop.task_slug / "oracle").rglob("verifier/test-stdout.txt"))
                 fail_log = stdout_files[-1].read_text(errors="ignore") if stdout_files else (oracle_res.failure_detail or "")
-                print(f"[Stage 6] ({idx}/{len(selected)}) Oracle={oracle_res.reward}; retrying patch ({retry_idx}/2)...", flush=True)
+                print(f"[Stage 6] ({idx}/{len(queue)}) Oracle={oracle_res.reward}; retrying patch ({retry_idx}/2)...", flush=True)
                 try:
                     current_diff = regenerate_patch_from_feedback(
                         proposal=prop,
@@ -210,6 +228,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             if is_valid:
                 validated_tasks.append(prop.task_slug)
+            elif prop.bucket not in used_fallback_buckets and fallbacks_by_bucket.get(prop.bucket):
+                used_fallback_buckets.add(prop.bucket)
+                fb = fallbacks_by_bucket[prop.bucket].pop(0)
+                print(f"[Stage 6] Queuing fallback {fb.task_slug} for bucket {prop.bucket}...", flush=True)
+                queue.append(fb)
 
         summary = {
             "base_commit": args.commit,
