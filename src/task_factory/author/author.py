@@ -77,6 +77,41 @@ def extract_test_nodeids(test_code: str, filename: str = "test_feature.py") -> l
     return names
 
 
+def _apply_search_replace(content: str, search: str, replace: str, path: str) -> str:
+    """Apply exact search/replace, falling back to unique stripped-line match."""
+    if search in content:
+        return content.replace(search, replace, 1)
+
+    search_lines = search.splitlines()
+    content_lines = content.splitlines()
+    if not search_lines:
+        raise ValueError(f"Empty search block in {path}")
+
+    stripped_search = [ln.strip() for ln in search_lines]
+    n = len(search_lines)
+    matches: list[int] = []
+    for i in range(len(content_lines) - n + 1):
+        if [ln.strip() for ln in content_lines[i : i + n]] == stripped_search:
+            matches.append(i)
+
+    if len(matches) == 1:
+        idx = matches[0]
+        # Detect common leading indentation offset if LLM unindented the block.
+        orig_indent = len(content_lines[idx]) - len(content_lines[idx].lstrip())
+        search_indent = len(search_lines[0]) - len(search_lines[0].lstrip())
+        delta = orig_indent - search_indent
+        rep_lines = replace.splitlines()
+        if delta > 0:
+            pad = " " * delta
+            rep_lines = [pad + ln if ln.strip() else ln for ln in rep_lines]
+        new_lines = content_lines[:idx] + rep_lines + content_lines[idx + n :]
+        trailing = "\n" if content.endswith("\n") else ""
+        return "\n".join(new_lines) + trailing
+
+    preview = search.strip().splitlines()[0][:80] if search.strip() else ""
+    raise ValueError(f"Search block not found in {path} (starts with: {preview!r})")
+
+
 def generate_diff_in_worktree(
     *,
     repo_path: Path,
@@ -106,10 +141,8 @@ def generate_diff_in_worktree(
             if not target.exists():
                 raise FileNotFoundError(f"Target file not found at base_commit: {edit.path}")
             content = target.read_text(encoding="utf-8")
-            if edit.search not in content:
-                preview = edit.search.strip().splitlines()[0][:80] if edit.search.strip() else ""
-                raise ValueError(f"Search block not found in {edit.path} (starts with: {preview!r})")
-            target.write_text(content.replace(edit.search, edit.replace, 1), encoding="utf-8")
+            updated = _apply_search_replace(content, edit.search, edit.replace, edit.path)
+            target.write_text(updated, encoding="utf-8")
 
         diff_proc = subprocess.run(
             ["git", "-C", str(wt_dir), "diff"],
@@ -131,7 +164,7 @@ def generate_diff_in_worktree(
 
 
 def _extract_relevant_context(
-    rel_path: str, text: str, proposal: FeatureProposal, max_chars: int = 24000
+    rel_path: str, text: str, proposal: FeatureProposal, max_chars: int = 28000
 ) -> str:
     """Return compact file or matching class/method slices capped at `max_chars`."""
     lines = text.splitlines()
@@ -155,9 +188,11 @@ def _extract_relevant_context(
         lower_line = stripped.lower()
         is_init = stripped.startswith("def __init__(")
         is_key_entry = stripped.startswith("class ") or is_init
-        if is_key_entry or any(kw in lower_line for kw in keywords):
+        kw_match = any(kw in lower_line for kw in keywords)
+        if is_key_entry or kw_match:
             start = max(0, idx - 2)
-            end = min(len(lines), idx + (120 if is_init else 50))
+            span = 80 if kw_match else (45 if is_init else 35)
+            end = min(len(lines), idx + span)
             if any(s <= start <= e for s, e in used_ranges):
                 continue
             used_ranges.append((start, end))
@@ -165,7 +200,7 @@ def _extract_relevant_context(
                 f"=== {rel_path} (lines {start + 1}-{end}) ===\n"
                 + "\n".join(lines[start:end])
             )
-            if len("\n\n".join(snippets)) >= max_chars or len(snippets) >= 16:
+            if len("\n\n".join(snippets)) >= max_chars or len(snippets) >= 20:
                 break
 
     tail_start = max(head_end, len(lines) - 60)
