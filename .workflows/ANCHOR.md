@@ -3,7 +3,7 @@
 > This file is state, not rules. Workflow rules and routing live in `.workflows/AGENTS.md` and `agents.md`.
 > Update this file as meaningful chunks complete so a fresh agent can resume from it alone.
 
-**Last updated:** 2026-12-03 22:09 IST — **Pulled `1c548f3`, added `factory report` + `--resume` stage persistence, verified `harbor lint` (`5/5`) and Linux `x86_64` fresh-clone setup (`28/28` pytest).** Harbor CLI (`harbor run` / `factory validate`) still awaiting `docker-compose`.
+**Last updated:** 2026-12-03 22:47 IST — **Phase 5 & Phase 6 automated validation COMPLETE (`5/5` valid via Harbor `factory validate --with-mutation --with-flakiness` on Linux `x86_64`).** All 5 tasks passed `G1_nop=0.0`, `G2_oracle=1.0`, `G3_mutation` (`0.80`–`1.0`), `G4_spec_alignment`, `G5_flakiness` (3x), and `G6_hygiene`. Only human walkthrough demo video remains.
 
 ## Read this first
 
@@ -43,15 +43,13 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## In progress right now
 
-- **Phase 5 & Phase 6 (2026-12-03 22:09 IST — Docker `linux/x86_64` 5/5 green, fresh-clone verified, `factory report` & `--resume` added; Harbor Compose check pending `docker-compose`):**
-  - Docker `29.9.0 x86_64` verified (`newgrp docker`). All 5 tasks in `runs/final_5/tasks/` passed 3x `nop` (`0.0`, `P2P_EXIT=0`), 3x `oracle` (`1.0`, `P2P_EXIT=0`), `G3_mutation` (`0.8667`, `0.80`, `0.80`, `1.0`, `1.0`), `G4_spec_alignment` (structural), `G6_hygiene`, and `harbor lint`.
-  - Deliverables & tooling: `runs/final_5/EVIDENCE_REPORT.md`, `runs/final_5/REPORT.md`, `runs/final_5/run_summary.json`, `runs/final_5/evidence/*.json`, `factory report`, `factory run --resume`, and `28/28` pytest passing (plus fresh-clone Linux `x86_64` install/test verified).
-  - **Remaining gap for `harbor run`:** `harbor run` requires `docker compose` (`sudo pacman -S docker-compose docker-buildx`).
+- **Phase 5 & Phase 6 (2026-12-03 22:47 IST — Harbor CLI full validation `5/5` COMPLETE on Linux `x86_64`):**
+  - `factory validate --with-mutation --with-flakiness` passed **5/5** (`valid=True`, `G1_nop=0.0`, `G2_oracle=1.0`, `G3_mutation`: `0.8667`, `0.80`, `0.80`, `1.0`, `1.0`, `G4_spec_alignment=pass`, `G5_flakiness=3x consistent`, `G6_hygiene=clean`) in `runs/final_5/full_val/*`.
+  - Deliverables & tooling: `runs/final_5/EVIDENCE_REPORT.md`, `runs/final_5/REPORT.md`, `runs/final_5/run_summary.json`, `runs/final_5/evidence/*.json`, `factory report`, `factory run --resume`, `28/28` pytest passing, fresh-clone Linux `x86_64` verified.
 
 ## Next task
 
-1. Install `docker-compose` + `docker-buildx` (`sudo pacman -S docker-compose docker-buildx`) and run `.venv/bin/factory validate --task "$t" --out "runs/final_5/full_val/$(basename "$t")" --harbor-bin "$(pwd)/.venv/bin/harbor" --with-mutation --with-flakiness` for all 5 tasks.
-2. Record the end-to-end walkthrough demo video for Phase 6 submission.
+1. Record the end-to-end walkthrough demo video for Phase 6 submission.
 
 ## Durable facts
 

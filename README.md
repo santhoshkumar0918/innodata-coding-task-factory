@@ -99,7 +99,7 @@ Each generated task is a self-contained folder:
 - **Declared LLM Model (Phase 5 F-Run):** `gemini-flash-lite-latest` via Google AI Studio OpenAI-compatible free tier (`https://generativelanguage.googleapis.com/v1beta/openai/`)
 - **Repository Layout:**
   - `src/task_factory/` — factory CLI and pipeline modules
-  - `tests/` — factory unit & integration tests (`26/26` passing)
+  - `tests/` — factory unit & integration tests (`28/28` passing)
   - `.agents/skills/` — workspace skills (`11` skills)
   - `.workflows/` — agentic workflow routing (`AGENTS.md`), live state (`ANCHOR.md`), subagents, and skills
   - `ARCHITECTURE.md` — full technical architecture and Mermaid diagrams
@@ -108,15 +108,15 @@ Each generated task is a self-contained folder:
 
 ## Phase 5 & Phase 6 Validation Summary (`runs/final_5/`, `linux/x86_64`)
 
-Baseline: `2434` stable passing tests (3/3 runs, `0` flaky) and `17` modules / `367` symbols mapped via AST. From `15` proposed candidates (`4` rejected by `G8_variation`), all **5 distinct tasks** were authored across all 5 buckets and verified inside Docker (`nop` x3, `oracle` x3, `G3` diff-scoped mutation, `G4` structural alignment, `G6` hygiene):
+Baseline: `2434` stable passing tests (3/3 runs, `0` flaky) and `17` modules / `367` symbols mapped via AST. From `15` proposed candidates (`4` rejected by `G8_variation`), all **5 distinct tasks** were authored across all 5 buckets and passed full Harbor CLI validation (`factory validate --with-mutation --with-flakiness`: `G1_nop`, `G2_oracle`, `G3_mutation`, `G4_spec_alignment`, `G5_flakiness` 3x, `G6_hygiene`) on `linux/x86_64`:
 
-| Task | Bucket | `nop` (3x) | `oracle` (3x) | `G3` Mutation | `G4` | `G6` |
-|---|---|---|---|---|---|---|
-| `add-strict-option-conflict-rule` | `new_rule` | `0.0` (P2P pass) | `1.0` (6/6) | `13/15` (`0.8667`) | Pass | Clean |
-| `context-scoped-theme-defaults` | `config_defaults` | `0.0` (P2P pass) | `1.0` (6/6) | `8/10` (`0.8000`) | Pass | Clean |
-| `group-command-alias-interaction` | `feature_interaction` | `0.0` (P2P pass) | `1.0` (7/7) | `12/15` (`0.8000`) | Pass | Clean |
-| `interactive-prompt-type-validation` | `validation_semantics` | `0.0` (P2P pass) | `1.0` (7/7) | `3/3` (`1.0000`) | Pass | Clean |
-| `markdown-help-output-formatter` | `output_formatting` | `0.0` (P2P pass) | `1.0` (7/7) | `5/5` (`1.0000`) | Pass | Clean |
+| Task | Bucket | `G1 nop` | `G2 oracle` | `G3` Mutation | `G4` | `G5` 3x | `G6` |
+|---|---|---|---|---|---|---|---|
+| `add-strict-option-conflict-rule` | `new_rule` | `0.0` (P2P pass) | `1.0` (6/6) | `13/15` (`0.8667`) | Pass | Pass | Clean |
+| `context-scoped-theme-defaults` | `config_defaults` | `0.0` (P2P pass) | `1.0` (6/6) | `8/10` (`0.8000`) | Pass | Pass | Clean |
+| `group-command-alias-interaction` | `feature_interaction` | `0.0` (P2P pass) | `1.0` (7/7) | `12/15` (`0.8000`) | Pass | Pass | Clean |
+| `interactive-prompt-type-validation` | `validation_semantics` | `0.0` (P2P pass) | `1.0` (7/7) | `3/3` (`1.0000`) | Pass | Pass | Clean |
+| `markdown-help-output-formatter` | `output_formatting` | `0.0` (P2P pass) | `1.0` (7/7) | `5/5` (`1.0000`) | Pass | Pass | Clean |
 
-- **Manual Fixes Applied & Documented:** See `runs/final_5/EVIDENCE_REPORT.md` Section 5 (fixed subclass ordering below `HelpFormatter` in `formatting.py`, `Option.__init__` `conflicts_with` handling, standalone `CliRunner` / `visible_prompt_func` test fixtures, `prompt_with_validation` export, and `G6` signature line-wrapping). Pipeline root causes were also fixed in `src/task_factory/author/author.py`, `src/task_factory/llm/client.py`, `src/task_factory/gates/mutation.py`, and `src/task_factory/cli.py`.
-- **Harbor Compose Note:** Direct `docker build` / `docker run` validated all 5 tasks; running `harbor run` / `factory validate` directly on Arch/Omarchy also requires `docker-compose` (`sudo pacman -S docker-compose docker-buildx`).
+- **Manual Fixes Applied & Documented:** See `runs/final_5/EVIDENCE_REPORT.md` Section 5 (fixed subclass ordering below `HelpFormatter` in `formatting.py`, `Option.__init__` `conflicts_with` handling, standalone `CliRunner` / `visible_prompt_func` test fixtures, `prompt_with_validation` export, and `G6` signature line-wrapping). Pipeline root causes were also fixed in `src/task_factory/author/author.py`, `src/task_factory/llm/client.py`, `src/task_factory/gates/mutation.py`, `src/task_factory/report/evidence.py`, and `src/task_factory/cli.py`.
+- **Harbor Compose Note:** Running `harbor run` / `factory validate` on Arch/Omarchy requires `docker-compose` and `docker-buildx` alongside `docker`.
