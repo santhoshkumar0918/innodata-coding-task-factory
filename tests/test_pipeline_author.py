@@ -6,6 +6,7 @@ import pytest
 
 from task_factory.author.author import (
     FileEdit,
+    _apply_search_replace,
     _extract_relevant_context,
     author_task_spec_first,
     extract_test_nodeids,
@@ -27,8 +28,15 @@ def _init_temp_git_repo(repo: Path) -> str:
 
 
 def test_extract_test_nodeids() -> None:
-    code = "def helper():\n    pass\n\ndef test_one():\n    assert True\n\ndef test_two():\n    assert True\n"
-    assert extract_test_nodeids(code) == ["test_feature.py::test_one", "test_feature.py::test_two"]
+    code = (
+        "def helper():\n    pass\n\n"
+        "def test_one():\n    assert True\n\n"
+        "class TestSuite:\n    def test_two(self):\n        assert True\n"
+    )
+    assert extract_test_nodeids(code) == [
+        "test_feature.py::test_one",
+        "test_feature.py::TestSuite::test_two",
+    ]
 
     with pytest.raises(ValueError, match="no top-level test_"):
         extract_test_nodeids("def helper():\n    pass\n")
@@ -51,6 +59,11 @@ def test_generate_diff_in_worktree_and_reject_traversal(tmp_path: Path) -> None:
         edits=[FileEdit(path="src/mod.py", search="def greet():\nreturn 'hi'", replace="def greet():\n    return 'hey'")],
     )
     assert "+    return 'hey'" in diff_ws
+
+    # Unindented search against indented block preserves target indentation offset
+    indented = "class A:\n    def f(self):\n        return 1\n"
+    patched = _apply_search_replace(indented, "def f(self):\n    return 1", "def f(self):\n    return 2", "m.py")
+    assert "    def f(self):\n        return 2\n" in patched
     # Original repo remains untouched
     assert "return 'hi'" in (repo / "src" / "mod.py").read_text()
 

@@ -3,7 +3,7 @@
 > This file is state, not rules. Workflow rules and routing live in `.workflows/AGENTS.md` and `agents.md`.
 > Update this file as meaningful chunks complete so a fresh agent can resume from it alone.
 
-**Last updated:** 2026-12-03 18:26 IST — **Phase 5 Docker 3x + G3/G4/G6 complete (`5/5` valid in Docker `linux/x86_64`); `harbor run` CLI check pending `docker-compose`.** Generated `runs/final_5/EVIDENCE_REPORT.md`, `runs/final_5/run_summary.json`, `runs/final_5/evidence/*.json`, and updated `README.md` with declared model `gemini-flash-lite-latest` and honest manual fix notes.
+**Last updated:** 2026-12-03 22:09 IST — **Pulled `1c548f3`, added `factory report` + `--resume` stage persistence, verified `harbor lint` (`5/5`) and Linux `x86_64` fresh-clone setup (`28/28` pytest).** Harbor CLI (`harbor run` / `factory validate`) still awaiting `docker-compose`.
 
 ## Read this first
 
@@ -43,10 +43,9 @@ Then run `git log --oneline -5` and `git status --short` before trusting any cla
 
 ## In progress right now
 
-- **Phase 5 & Phase 6 (2026-12-03 18:26 IST — Docker `linux/x86_64` validation 5/5 green; Harbor Compose check pending `docker-compose`):**
-  - Docker `29.9.0 x86_64` verified (`newgrp docker`). All 5 tasks in `runs/final_5/tasks/` passed 3x `nop` (`0.0`, `P2P_EXIT=0`), 3x `oracle` (`1.0`, `P2P_EXIT=0`), `G3_mutation` (`0.8667`, `0.80`, `0.80`, `1.0`, `1.0`), `G4_spec_alignment` (structural), and `G6_hygiene`.
-  - Deliverables written: `runs/final_5/EVIDENCE_REPORT.md`, `runs/final_5/run_summary.json`, `runs/final_5/evidence/*.json`, `runs/final_5/docker_val/*`, and `README.md` updated.
-  - Pipeline improvements: `src/task_factory/author/author.py`, `src/task_factory/llm/client.py`, `src/task_factory/gates/mutation.py`, `src/task_factory/cli.py`, `tests/test_pipeline_{author,llm}.py`, `.gitignore` (`.agents/` ignored).
+- **Phase 5 & Phase 6 (2026-12-03 22:09 IST — Docker `linux/x86_64` 5/5 green, fresh-clone verified, `factory report` & `--resume` added; Harbor Compose check pending `docker-compose`):**
+  - Docker `29.9.0 x86_64` verified (`newgrp docker`). All 5 tasks in `runs/final_5/tasks/` passed 3x `nop` (`0.0`, `P2P_EXIT=0`), 3x `oracle` (`1.0`, `P2P_EXIT=0`), `G3_mutation` (`0.8667`, `0.80`, `0.80`, `1.0`, `1.0`), `G4_spec_alignment` (structural), `G6_hygiene`, and `harbor lint`.
+  - Deliverables & tooling: `runs/final_5/EVIDENCE_REPORT.md`, `runs/final_5/REPORT.md`, `runs/final_5/run_summary.json`, `runs/final_5/evidence/*.json`, `factory report`, `factory run --resume`, and `28/28` pytest passing (plus fresh-clone Linux `x86_64` install/test verified).
   - **Remaining gap for `harbor run`:** `harbor run` requires `docker compose` (`sudo pacman -S docker-compose docker-buildx`).
 
 ## Next task
