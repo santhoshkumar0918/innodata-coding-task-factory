@@ -27,8 +27,16 @@ class LLMConfig:
 
     @classmethod
     def from_env(cls, *, seed: int = 42, temperature: float = 0.2) -> "LLMConfig":
-        base_url = os.environ.get("OPENAI_BASE_URL", "http://localhost:11434/v1")
-        api_key = os.environ.get("OPENAI_API_KEY", "ollama")
+        base_url = (
+            os.environ.get("OPENAI_BASE_URL")
+            or os.environ.get("GEMINI_BASE_URL")
+            or "http://localhost:11434/v1"
+        )
+        api_key = (
+            os.environ.get("OPENAI_API_KEY")
+            or os.environ.get("GEMINI_API_KEY")
+            or "ollama"
+        )
         model = os.environ.get("MODEL_NAME", "qwen2.5-coder:14b")
         num_ctx = int(os.environ.get("OLLAMA_NUM_CTX", "65536"))
         return cls(
@@ -67,7 +75,7 @@ class OpenAIChatBackend:
 
     def __init__(self, config: LLMConfig) -> None:
         self.config = config
-        extra_keys = os.environ.get("OPENAI_API_KEYS", "")
+        extra_keys = os.environ.get("OPENAI_API_KEYS") or os.environ.get("GEMINI_API_KEYS") or ""
         raw_keys = f"{config.api_key},{extra_keys}" if extra_keys else config.api_key
         self._keys = [k.strip() for k in raw_keys.split(",") if k.strip()] or [config.api_key]
         self._key_idx = 0
@@ -176,7 +184,8 @@ def generate_structured(
             prompt = (
                 f"{user}\n\n"
                 f"Your previous output was invalid JSON/schema ({exc}). "
-                f"Return ONLY valid JSON matching the schema."
+                f"Return ONLY valid JSON matching the schema. "
+                f"Ensure all newlines are escaped as \\n and any double quotes inside code strings are escaped as \\\" (prefer single quotes in Python snippets)."
             )
 
     raise RuntimeError(

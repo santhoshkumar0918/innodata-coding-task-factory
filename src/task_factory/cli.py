@@ -157,7 +157,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             current_diff = authored.patch_diff
             for retry_idx in range(1, 3):
-                if oracle_res.valid:
+                if oracle_res.valid or oracle_res.reward is None:
                     break
                 stdout_files = sorted((out_dir / "validation" / prop.task_slug / "oracle").rglob("verifier/test-stdout.txt"))
                 fail_log = stdout_files[-1].read_text(errors="ignore") if stdout_files else (oracle_res.failure_detail or "")

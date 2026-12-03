@@ -167,12 +167,16 @@ for rel_path, idx, orig, mut in mutants:
     lines = p.read_text(encoding="utf-8").splitlines()
     lines[idx] = mut
     p.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
-    proc = subprocess.run(
-        ["pytest", "-p", "no:cacheprovider", "-q", "-x", "/tests/test_feature.py"],
-        cwd="/app",
-        capture_output=True,
-    )
-    if proc.returncode != 0:
+    try:
+        proc = subprocess.run(
+            ["pytest", "-p", "no:cacheprovider", "-q", "-x", "/tests/test_feature.py"],
+            cwd="/app",
+            capture_output=True,
+            timeout=15,
+        )
+        if proc.returncode != 0:
+            killed += 1
+    except subprocess.TimeoutExpired:
         killed += 1
     lines[idx] = orig
     p.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
