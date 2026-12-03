@@ -6,6 +6,7 @@ import pytest
 
 from task_factory.author.author import (
     FileEdit,
+    _extract_relevant_context,
     author_task_spec_first,
     extract_test_nodeids,
     generate_diff_in_worktree,
@@ -97,3 +98,31 @@ def test_author_task_spec_first(tmp_path: Path) -> None:
     )
     assert authored.fail_to_pass == ["test_feature.py::test_greet_hello"]
     assert "+    return 'hello'" in authored.patch_diff
+
+
+def test_generate_diff_in_worktree_rejects_syntax_error(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    sha = _init_temp_git_repo(repo)
+    with pytest.raises(ValueError, match="Invalid Python syntax"):
+        generate_diff_in_worktree(
+            repo_path=repo,
+            base_commit=sha,
+            edits=[FileEdit(path="src/mod.py", search="return 'hi'", replace="return ('hi'")],
+        )
+
+
+def test_extract_relevant_context_targets_symbol_class() -> None:
+    helpers = "\n".join(f"def _helper_{i}(allow=True):\n    return allow\n" for i in range(40))
+    big_src = f"{helpers}\nclass Group:\n    def __init__(self, x=1):\n        self.x = x\n"
+    prop = FeatureProposal(
+        task_slug="group-aliases",
+        title="Add Group aliases",
+        bucket="feature_interaction",
+        summary="Support command aliases on Group.",
+        target_files=["src/click/core.py"],
+        new_symbols=["core.Group.aliases"],
+        requirements=["Allow aliases on Group"],
+    )
+    ctx = _extract_relevant_context("src/click/core.py", big_src, prop, max_chars=600)
+    assert "class Group:" in ctx
+    assert "def __init__(self, x=1):" in ctx
