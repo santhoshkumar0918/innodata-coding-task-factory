@@ -6,6 +6,7 @@ from task_factory.gates.flakiness import check_flakiness
 from task_factory.gates.hygiene import check_hygiene
 from task_factory.gates.mutation import (
     compute_mutation_score,
+    generate_ast_mutants,
     generate_line_mutants,
     parse_diff_targets,
 )
@@ -147,13 +148,42 @@ def test_g3_mutation_helpers() -> None:
         source_text=src,
         added_lines=targets["src/click/core.py"],
     )
-    assert len(muts) == 3
+    assert len(muts) >= 3
+    assert {"cmp_flip", "stmt_delete", "return_none"}.issubset({m.operator for m in muts})
 
     score_ok, passed_ok = compute_mutation_score(killed=8, total=10, threshold=0.70)
     assert score_ok == 0.8 and passed_ok is True
 
     score_zero, passed_zero = compute_mutation_score(killed=0, total=0, threshold=0.70)
     assert score_zero == 0.0 and passed_zero is False
+
+
+def test_g3_ast_mutants_cover_all_operators_and_exclude_invalid() -> None:
+    src = (
+        "def evaluate(a, b, flag):\n"
+        "    if a > 2 and b is not None:\n"
+        "        x = helper(a, flag=flag)\n"
+        "        return x\n"
+        "    return 0\n"
+    )
+    added = [
+        "    if a > 2 and b is not None:",
+        "        x = helper(a, flag=flag)",
+        "        return x",
+    ]
+    plan = generate_ast_mutants(
+        rel_path="src/click/core.py",
+        source_text=src,
+        added_lines=added,
+        max_mutants=20,
+    )
+    ops = {m.operator for m in plan.mutants}
+    assert {"cmp_flip", "bool_op_swap", "bool_negate", "const_delta", "arg_drop", "stmt_delete", "return_none"}.issubset(ops)
+    for m in plan.mutants:
+        compile(m.mutated, m.rel_path, "exec")  # zero SyntaxError mutants
+
+    bad_plan = generate_ast_mutants(rel_path="bad.py", source_text="def broken(:\n", added_lines=["def broken(:"], max_mutants=5)
+    assert bad_plan.mutants == [] and bad_plan.excluded_invalid == 1
 
 
 def _judge(payload: dict | None = None, *, error: Exception | None = None):
