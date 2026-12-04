@@ -36,6 +36,7 @@ from task_factory.report.evidence import (
     write_evidence_report,
     write_task_evidence,
 )
+from task_factory.tui import INSPECTOR_TABS, render_once, run_with_tui, watch_run
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -81,6 +82,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Do not fetch --upstream-ref before the novelty check; use the existing local ref (must exist).",
     )
+    run_parser.add_argument(
+        "--tui",
+        action="store_true",
+        help="Display live Rich TUI dashboard while running (when attached to a TTY).",
+    )
 
     val_parser = subparsers.add_parser(
         "validate",
@@ -103,6 +109,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rep_parser.add_argument("--out", required=True, help="Run directory containing evidence/*.json.")
     rep_parser.add_argument("--dest", default=None, help="Optional destination Markdown path (defaults to <out>/REPORT.md).")
+
+    tui_parser = subparsers.add_parser(
+        "tui",
+        help="Open an interactive Rich TUI dashboard for a factory run directory.",
+    )
+    tui_parser.add_argument("--out", default="runs/latest", help="Run directory to inspect.")
+    tui_parser.add_argument("--once", action="store_true", help="Render a single snapshot and exit.")
+    tui_parser.add_argument("--tab", choices=INSPECTOR_TABS, default="spec", help="Initial inspector tab.")
+    tui_parser.add_argument("--task", default=None, help="Optional task slug to focus initially.")
 
     return parser
 
@@ -132,6 +147,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.command == "tui":
+            if args.once:
+                render_once(Path(args.out), tab=args.tab, task_slug=args.task)
+                return 0
+            return watch_run(Path(args.out), tab=args.tab, task_slug=args.task)
+        if args.command == "run" and args.tui:
+            return run_with_tui(Path(args.out), lambda: _dispatch(args))
         return _dispatch(args)
     except ReplayMiss as exc:
         print(f"Replay aborted: {exc}", file=sys.stderr)
