@@ -1,11 +1,19 @@
+import shutil
 import sys
+import sysconfig
 from pathlib import Path
 
 from task_factory.profile.profiler import profile_repository
 
 
 def _pytest_bin() -> str:
-    return str(Path(sys.executable).parent / "pytest")
+    # The pytest launcher lives in the interpreter's scripts dir, which is not
+    # next to python.exe on a non-venv Windows install (it is <prefix>/Scripts).
+    for scripts in (sysconfig.get_path("scripts"), str(Path(sys.executable).parent)):
+        found = shutil.which("pytest", path=scripts)
+        if found:
+            return found
+    raise RuntimeError("pytest executable not found next to the running interpreter")
 
 
 def test_profile_repository_green_and_flaky_quarantine(tmp_path: Path) -> None:
