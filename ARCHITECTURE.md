@@ -63,7 +63,7 @@ The factory is a **7-stage, fail-closed pipeline** written in **Python 3.12+**. 
    - Each proposal specifies: behaviour, rules, interactions with existing features, touched modules, and variation bucket.
 
 4. **Stage 4 — Novelty & Variation Guard (`propose/`)**
-   - **Not-upstream check:** Rejects any candidate whose proposed new symbols already appear (word-boundary match) in `src/` or `CHANGES.md` at `base_commit`, or in upstream commit messages (`git log <base>..origin/main`) when `origin/main` is available locally. Behaviour-level duplicates under a different name are not detected; see `TECH_DOC.md`.
+   - **Not-upstream check (fail closed):** Before proposing, the run fetches `--upstream-ref` (default `origin/main`) and builds a corpus from git objects: `src/` code and docs/changelog/README at both `base_commit` and the upstream tip, plus full commit messages in `base_commit..upstream`. A candidate is rejected if any declared new symbol (dotted name or its leaf, word-boundary match) appears in the code; prose and commit messages are matched only for identifier-like terms. If the clone, base commit or upstream ref cannot be read, the run aborts instead of skipping the check. The corpus metadata is written to `novelty_corpus.json`. Behaviour-level duplicates under a different name are not detected; see `TECH_DOC.md`.
    - **Variation check:** Buckets candidates across 5 distinct categories:
      1. New rule / option behaviour
      2. Feature interaction (e.g., groups, contexts, callbacks)
@@ -82,9 +82,9 @@ The factory is a **7-stage, fail-closed pipeline** written in **Python 3.12+**. 
    - **G1 Nop:** `harbor run -a nop` gives `0.0` **because feature tests fail while all regression tests pass** (inspects logs, not just the number).
    - **G2 Oracle:** `harbor run -a oracle` gives `1.0` (all feature + regression tests pass).
    - **G3 Mutation:** Built-in diff-scoped mutator (`gates/mutation.py`): applies single-line operator/boolean swaps (`==`/`!=`, `is None`/`is not None`, `in`/`not in`, `True`/`False`) to lines added by the reference patch, up to 15 mutants per file, and runs the feature tests inside Docker; feature tests must kill >= 70% of mutants.
-   - **G4 Spec-Test Alignment:** Structural check that `instruction.md` has numbered requirements and `tests/test_feature.py` has `test_*` functions. An optional LLM judge (checks every requirement is tested and no test asserts unstated behaviour) runs only when a model backend is passed; `factory validate` does not currently pass one.
+   - **G4 Spec-Test Alignment:** Structural check that `instruction.md` has numbered requirements and `tests/test_feature.py` has `test_*` functions, then an LLM judge (prompt `g4-align-v2`, temperature `0`) that must confirm every requirement is tested and every test assertion is derivable from the spec. `factory validate` runs the judge by default using `JUDGE_*` env vars (falling back to the author model, with a warning); a judge error fails the gate. `--skip-llm-judge` runs the structural check only and records `llm_judged: false`.
    - **G5 Flakiness:** Repeats `nop` and `oracle` **3 times**; outcomes must be identical.
-   - **G6 Leakage & Hygiene:** Scans `instruction.md` for leaked code/test names; verifies `environment/Dockerfile` never copies `tests/` or `solution/`, strips future git history, and runs tests with `network_mode = "none"`.
+   - **G6 Leakage & Hygiene:** Scans `instruction.md` for leaked code/test names; verifies `environment/Dockerfile` never copies `tests/` or `solution/`, and checks `base_commit` is a 40-char SHA. (Future git history is excluded by the rendered Dockerfile's shallow single-commit fetch, not by G6. Network is not blocked at test time: Harbor 0.25's Docker provider rejects `no-network`, so packages use `network_mode = "public"`.)
    - **G7 Novelty** & **G8 Variation:** Verified from Stage 4.
 
 7. **Stage 7 — Package & Report (`harbor/`, `report/`)**
