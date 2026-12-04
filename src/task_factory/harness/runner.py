@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +24,8 @@ class HarborRunResult:
     valid: bool
     failure_detail: str | None
     output_dir: Path
+    failure_classification: str | None = None
+    failure_reasons: dict[str, int] | None = None
 
 
 _P2P_RE = re.compile(r"^P2P_EXIT=(\d+)$", re.MULTILINE)
@@ -31,6 +34,69 @@ _F2P_RE = re.compile(
     re.MULTILINE,
 )
 _REASON_RE = re.compile(r"^REWARD_REASON=(\S+)$", re.MULTILINE)
+_DISALLOWED_REASON_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("syntax_error", re.compile(r"\b(?:SyntaxError|IndentationError|TabError)\b")),
+    ("fixture_error", re.compile(r"fixture '[^']+' not found|\b(?:FixtureLookupError|ScopeMismatch)\b")),
+    ("import_error", re.compile(r"\b(?:ImportError|ModuleNotFoundError)\b|collection failure|ERROR collecting")),
+)
+_ASSERTION_RE = re.compile(r"\bAssertionError\b|^\s*E\s+assert\b|Failed:\s+DID NOT RAISE", re.MULTILINE)
+_MISSING_FEATURE_RE = re.compile(
+    r"\b(?:AttributeError|TypeError|KeyError|ValueError|LookupError|NotImplementedError|"
+    r"NoSuchOption|UsageError|BadParameter|BadOptionUsage|MissingParameter|ClickException)\b|"
+    r"No such option|unexpected keyword argument",
+)
+
+
+def _classify_trace_text(text: str) -> str:
+    for label, pat in _DISALLOWED_REASON_PATTERNS:
+        if pat.search(text):
+            return label
+    if _ASSERTION_RE.search(text):
+        return "assertion_error"
+    if _MISSING_FEATURE_RE.search(text):
+        return "missing_attribute_or_option"
+    return "other_error"
+
+
+def classify_nop_failure_reasons(
+    stdout_text: str,
+    junit_xml_text: str | None = None,
+) -> tuple[bool, str, dict[str, int]]:
+    """Classify `nop` fail_to_pass failures; reject ImportError/SyntaxError/fixture errors."""
+    counts: dict[str, int] = {}
+    if junit_xml_text:
+        try:
+            root = ET.fromstring(junit_xml_text)
+        except ET.ParseError:
+            root = None
+        if root is not None:
+            for tc in root.iter("testcase"):
+                for tag in ("failure", "error"):
+                    elem = tc.find(tag)
+                    if elem is None:
+                        continue
+                    blob = f"{elem.attrib.get('message', '')}\n{elem.text or ''}"
+                    cls = _classify_trace_text(blob)
+                    counts[cls] = counts.get(cls, 0) + 1
+
+    if not counts:
+        # Fallback to the feature-test section of test-stdout.txt after P2P_EXIT.
+        p2p_m = _P2P_RE.search(stdout_text)
+        feature_out = stdout_text[p2p_m.end() :] if p2p_m else stdout_text
+        has_trace = bool(re.search(r"^(?:E\s+|FAILED\s+|ERROR\s+)", feature_out, re.MULTILINE))
+        for label, pat in _DISALLOWED_REASON_PATTERNS:
+            hits = len(pat.findall(feature_out))
+            if hits:
+                counts[label] = hits
+        if not counts and has_trace:
+            cls = _classify_trace_text(feature_out)
+            counts[cls] = 1
+        elif not counts:
+            return True, "synthetic_no_trace", {}
+
+    bad = {k: v for k, v in counts.items() if k in {"import_error", "syntax_error", "fixture_error", "other_error"}}
+    summary = ", ".join(f"{k}={v}" for k, v in sorted(counts.items()))
+    return len(bad) == 0, summary, counts
 
 
 def parse_harbor_run_logs(
@@ -42,6 +108,7 @@ def parse_harbor_run_logs(
     """Inspect Harbor output directory (reward.txt + test-stdout.txt) and validate."""
     reward_files = sorted(output_dir.rglob("verifier/reward.txt"))
     stdout_files = sorted(output_dir.rglob("verifier/test-stdout.txt"))
+    junit_files = sorted(output_dir.rglob("verifier/feature_junit.xml"))
 
     reward: float | None = None
     if reward_files:
@@ -52,6 +119,7 @@ def parse_harbor_run_logs(
             reward = None
 
     stdout_text = stdout_files[-1].read_text() if stdout_files else ""
+    junit_text = junit_files[-1].read_text(errors="ignore") if junit_files else None
     p2p_match = _P2P_RE.search(stdout_text)
     p2p_exit = int(p2p_match.group(1)) if p2p_match else None
 
@@ -80,20 +148,27 @@ def parse_harbor_run_logs(
             output_dir=output_dir,
         )
 
+    failure_classification: str | None = None
+    failure_reasons: dict[str, int] | None = None
+
     if agent == "nop":
-        # G1: reward must be 0.0 AND regressions must pass (p2p_exit == 0) AND feature tests fail.
-        valid = (
+        # G1: reward must be 0.0, regressions pass (p2p_exit == 0), feature tests fail,
+        # and failures must stem from the missing feature (not import/syntax/fixture errors).
+        reasons_ok, failure_classification, failure_reasons = classify_nop_failure_reasons(stdout_text, junit_text)
+        base_valid = (
             reward == 0.0
             and p2p_exit == 0
             and f2p_passed == 0
             and f2p_total is not None
             and f2p_total > 0
         )
+        valid = base_valid and reasons_ok
         detail = None
         if not valid:
+            reason_note = f", reasons=[{failure_classification}]" if not reasons_ok else ""
             detail = (
                 f"Invalid nop outcome: reward={reward}, p2p_exit={p2p_exit}, "
-                f"f2p={f2p_passed}/{f2p_total}, reason={reward_reason}"
+                f"f2p={f2p_passed}/{f2p_total}, reason={reward_reason}{reason_note}"
             )
     elif agent == "oracle":
         # G2: reward must be 1.0 with all regression and feature tests passing.
@@ -125,6 +200,8 @@ def parse_harbor_run_logs(
         valid=valid,
         failure_detail=detail,
         output_dir=output_dir,
+        failure_classification=failure_classification,
+        failure_reasons=failure_reasons,
     )
 
 

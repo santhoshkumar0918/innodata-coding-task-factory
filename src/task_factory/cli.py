@@ -386,7 +386,12 @@ def _dispatch(args: argparse.Namespace) -> int:
                             gate="G1_nop",
                             passed=nop_res.valid,
                             detail=nop_res.failure_detail or f"reward={nop_res.reward}",
-                            metrics={"reward": nop_res.reward, "p2p_exit": nop_res.p2p_exit},
+                            metrics={
+                                "reward": nop_res.reward,
+                                "p2p_exit": nop_res.p2p_exit,
+                                "failure_classification": nop_res.failure_classification,
+                                "failure_reasons": nop_res.failure_reasons,
+                            },
                         ),
                         GateRecord(
                             gate="G2_oracle",
@@ -464,6 +469,8 @@ def _dispatch(args: argparse.Namespace) -> int:
                     "p2p_exit": nop_res.p2p_exit,
                     "f2p_passed": nop_res.f2p_passed,
                     "f2p_total": nop_res.f2p_total,
+                    "failure_classification": nop_res.failure_classification,
+                    "failure_reasons": nop_res.failure_reasons,
                 },
             ),
             GateRecord(

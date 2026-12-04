@@ -5,7 +5,7 @@ from harbor.models.task.config import TaskConfig
 
 from task_factory.harbor.package import HarborTaskSpec, write_harbor_package
 from task_factory.harbor.reward import compute_reward
-from task_factory.harness.runner import parse_harbor_run_logs
+from task_factory.harness.runner import classify_nop_failure_reasons, parse_harbor_run_logs
 
 
 def test_compute_reward_matrix() -> None:
@@ -143,3 +143,34 @@ def test_parse_harbor_run_logs_oracle(tmp_path: Path) -> None:
     )
     res_partial = parse_harbor_run_logs(agent="oracle", exit_code=0, output_dir=partial_oracle)
     assert res_partial.valid is False
+
+
+def test_nop_failure_reason_classification(tmp_path: Path) -> None:
+    good_xml = (
+        '<testsuite tests="2" failures="2" errors="0">'
+        '<testcase name="t1"><failure message="AssertionError">E   assert 1 == 2</failure></testcase>'
+        '<testcase name="t2"><failure message="AttributeError: no attr foo">E   AttributeError</failure></testcase>'
+        "</testsuite>"
+    )
+    ok, summary, counts = classify_nop_failure_reasons("P2P_EXIT=0\n", good_xml)
+    assert ok is True
+    assert counts == {"assertion_error": 1, "missing_attribute_or_option": 1}
+    assert "assertion_error=1" in summary
+
+    for label, err_msg in (
+        ("import_error", "ImportError: cannot import name 'Foo'"),
+        ("syntax_error", "SyntaxError: invalid syntax"),
+        ("fixture_error", "fixture 'runner' not found"),
+    ):
+        bad_dir = _write_fake_run(
+            tmp_path / f"bad_{label}",
+            "0.0\n",
+            "P2P_EXIT=0\nF2P_PASSED=0 F2P_TOTAL=1 REWARD=0.0 REWARD_REASON=feature_partial_0_of_1\n",
+        )
+        (bad_dir / "trial_1" / "verifier" / "feature_junit.xml").write_text(
+            f'<testsuite tests="1" errors="1" failures="0"><testcase name="t"><error message="err">{err_msg}</error></testcase></testsuite>'
+        )
+        res = parse_harbor_run_logs(agent="nop", exit_code=0, output_dir=bad_dir)
+        assert res.valid is False
+        assert res.failure_reasons == {label: 1}
+        assert label in (res.failure_detail or "")
