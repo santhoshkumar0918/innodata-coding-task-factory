@@ -1,4 +1,5 @@
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -119,14 +120,30 @@ def _seed_run_dir(out: Path, *, with_evidence: bool = True) -> None:
         )
 
 
-def _run(repo: Path, out: Path, *extra: str) -> int:
-    return main(["run", "--repo", str(repo), "--commit", "a" * 40, "--n", "1", "--out", str(out), "--resume", *extra])
+def _git(cwd: Path, *args: str) -> str:
+    ident = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+    return subprocess.run(["git", *ident, *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def _click_like_clone(tmp_path: Path) -> tuple[Path, str]:
+    """A git clone (with an `origin` upstream) containing a tiny src/click package."""
+    upstream = tmp_path / "upstream"
+    (upstream / "src" / "click").mkdir(parents=True)
+    (upstream / "src" / "click" / "core.py").write_text("class Command:\n    pass\n")
+    _git(upstream, "init", "-q", "-b", "main")
+    _git(upstream, "add", "-A")
+    _git(upstream, "commit", "-q", "-m", "base")
+    base = _git(upstream, "rev-parse", "HEAD")
+    _git(tmp_path, "clone", "-q", str(upstream), str(tmp_path / "repo"))
+    return tmp_path / "repo", base
 
 
 def test_cli_run_records_then_replays_without_api(tmp_path: Path, monkeypatch) -> None:
-    repo = tmp_path / "repo"
-    (repo / "src" / "click").mkdir(parents=True)
-    (repo / "src" / "click" / "core.py").write_text("class Command:\n    pass\n")
+    repo, base = _click_like_clone(tmp_path)
+
+    def _run(out: Path, *extra: str) -> int:
+        return main(["run", "--repo", str(repo), "--commit", base, "--n", "1", "--out", str(out), "--resume", *extra])
+
     calls = {"n": 0}
 
     class _FakeOpenAI:
@@ -143,7 +160,7 @@ def test_cli_run_records_then_replays_without_api(tmp_path: Path, monkeypatch) -
     # Record (default): the proposal call goes to the model and into <out>/llm_cache.
     rec_out = tmp_path / "rec"
     _seed_run_dir(rec_out)
-    assert _run(repo, rec_out) == 0
+    assert _run(rec_out) == 0
     assert calls["n"] == 1
     assert json.loads((rec_out / "run_summary.json").read_text())["llm_cache"]["mode"] == "record"
 
@@ -157,7 +174,7 @@ def test_cli_run_records_then_replays_without_api(tmp_path: Path, monkeypatch) -
     cache = rec_out / "llm_cache"
     rep_out = tmp_path / "rep"
     _seed_run_dir(rep_out)
-    assert _run(repo, rep_out, "--replay", str(cache)) == 0
+    assert _run(rep_out, "--replay", str(cache)) == 0
     assert json.loads((rep_out / "proposals.json").read_text()) == json.loads((rec_out / "proposals.json").read_text())
     summary = json.loads((rep_out / "run_summary.json").read_text())
     assert summary["model"] == "rec-model"
@@ -167,4 +184,4 @@ def test_cli_run_records_then_replays_without_api(tmp_path: Path, monkeypatch) -
     (repo / "src" / "click" / "core.py").write_text("class Command:\n    pass\n\n\ndef extra():\n    pass\n")
     div_out = tmp_path / "div"
     _seed_run_dir(div_out)
-    assert _run(repo, div_out, "--replay", str(cache)) == 2
+    assert _run(div_out, "--replay", str(cache)) == 2
