@@ -114,3 +114,15 @@ def test_validate_alignment_gate_uses_judge_unless_skipped(tmp_path: Path, monke
     skipped = cli._run_alignment_gate(tdir, skip_llm_judge=True)
     assert skipped.passed is True
     assert skipped.metrics["llm_judged"] is False
+
+    # Same model family warns by default and fails closed with strict_judge=True.
+    monkeypatch.setenv("MODEL_NAME", "gemini-flash-lite-latest")
+    monkeypatch.setenv("JUDGE_MODEL", "gemini-2.5-pro")
+    warned = cli._run_alignment_gate(tdir, skip_llm_judge=False, strict_judge=False)
+    assert warned.passed is True
+    assert warned.metrics["judge_independent_of_author"] is False
+
+    strict_fail = cli._run_alignment_gate(tdir, skip_llm_judge=False, strict_judge=True)
+    assert strict_fail.passed is False
+    assert strict_fail.metrics["judge_independent_of_author"] is False
+    assert "strict-judge" in strict_fail.detail

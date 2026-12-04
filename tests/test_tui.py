@@ -407,3 +407,28 @@ def test_key_reader_windows_paging_keys(monkeypatch) -> None:
     monkeypatch.setattr(tui, "msvcrt", _FakeMsvcrt("\xe0I\xe0Q\xe0G\xe0O\x1b[6~"))
     with KeyReader(stdin=_FakeTTY()) as reader:
         assert [reader.read() for _ in range(5)] == ["PGUP", "PGDN", "HOME", "END", "PGDN"]
+
+
+def test_tui_prefers_full_val_evidence(tmp_path: Path) -> None:
+    run_dir = _seed_rich_run(tmp_path / "run")
+    full_dir = run_dir / "full_val" / "group-command-alias-interaction"
+    full_dir.mkdir(parents=True)
+    (full_dir / "evidence.json").write_text(
+        json.dumps(
+            {
+                "task_name": "group-command-alias-interaction",
+                "base_commit": "a" * 40,
+                "valid": True,
+                "gates": [
+                    {"gate": "G1_nop", "passed": True, "detail": "reward=0.0", "metrics": {"reward": 0.0}},
+                    {"gate": "G2_oracle", "passed": True, "detail": "reward=1.0", "metrics": {"reward": 1.0}},
+                    {"gate": "G3_mutation", "passed": True, "detail": "0.95", "metrics": {"score": 0.95}},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    snap = load_run_snapshot(run_dir)
+    by_slug = {t.slug: t for t in snap.tasks}
+    assert by_slug["group-command-alias-interaction"].valid is True
+    assert by_slug["group-command-alias-interaction"].gates["G3_mutation"].metrics["score"] == 0.95
