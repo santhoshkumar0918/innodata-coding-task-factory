@@ -1,6 +1,6 @@
 # Innodata Coding Task Factory (Track 1)
 
-An automated **Coding Task Factory** that reads a pinned, unmodified open-source repository (`pallets/click`, release `8.5.1`) and generates **5 distinct, substantively different new-feature task packages** in **Harbor 0.25.x** format — each validated inside Docker with `nop` (`0.0`), `oracle` (`1.0`), repeatability reruns, and diff-scoped mutation testing.
+An automated **Coding Task Factory** that reads a pinned, unmodified open-source repository (`pallets/click`, release `8.5.1`) and generates **5 distinct, substantively different new-feature task packages** in **Harbor 0.25.x** format — each validated inside Docker with `nop` (`0.0` + failure-reason classification), `oracle` (`1.0`), repeatability reruns, diff-scoped AST mutation testing, upstream behavioral novelty, K-attempt solvability, and alternative-solution checks.
 
 > For deep technical architecture and internal pipeline diagrams, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -12,13 +12,12 @@ AI coding benchmarks often fail because tasks are hand-written, leak git history
 This factory solves that automatically with a **spec-first, fail-closed pipeline**:
 
 - **New features only** — zero bug-fix tasks; every task starts from the unmodified `pallets/click` commit (`cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`).
-- **Novelty check (fail closed)** — each run fetches upstream click and rejects candidates whose new symbols already appear in click's code, docs, changelog or commit messages at `base_commit` or the latest upstream commit; if upstream can't be read, the run stops (see [TECH_DOC.md](TECH_DOC.md#known-limitations) for what this does not catch).
-- **LLM spec/test judge** — `factory validate` asks a judge model (ideally a different family from the author) whether every requirement is tested and every test is derivable from `instruction.md`; no verdict means fail.
-- **Reproducible without keys** — every run records its model responses; `--replay` reruns it with no API key.
-- **5 distinct tasks** — forced across 5 different change categories (new rule, feature interaction, output/formatting, validation/error semantics, configuration/defaults).
-- **Real Docker validation** — every task must pass Harbor `nop` (`0.0` *because* feature tests fail while regressions pass) and `oracle` (`1.0`), repeated 3x for zero flakiness.
-- **Mutation-tested** — a built-in diff-scoped mutator (operator/boolean swaps on lines added by the reference patch, run inside Docker) checks that the feature tests catch broken implementations (threshold `0.70`).
-- **Provider-agnostic LLM layer** — works with local **Ollama** or event-provided OpenAI-compatible API keys via environment variables (no hardcoded keys).
+- **Novelty check (fail closed)** — name-based corpus scan across upstream code, docs, changelog, and commit history PLUS **G7 behavioral novelty** executing `fail_to_pass` tests inside Docker against `origin/main` and latest release tag to reject features that already pass upstream.
+- **LLM spec/test judge (`G4`) & independent gates (`G8b`/`G8c`)** — `factory validate` runs a judge (`JUDGE_*`, warns on same family as author; `--strict-judge` fails closed), optional K-attempt independent solvability (`--with-solvability --solvability-k 3`, `--strict-solvability`), and alternative-solution check (`--with-alt-solution`) to surface over-specified tests.
+- **Reproducible without keys (1-command demo)** — every run records responses in `llm_cache/`; `./scripts/demo.sh` or `factory run --replay` reproduces the run offline with no API key.
+- **5 distinct tasks** — forced across 5 different change categories (`new_rule`, `feature_interaction`, `output_formatting`, `validation_semantics`, `config_defaults`).
+- **Real Docker validation** — every task must pass Harbor `nop` (`0.0` with missing-feature errors, rejecting `ImportError`/`SyntaxError`/fixture errors) and `oracle` (`1.0`), repeated 3x (`G5`), offline hygiene (`G6`, including static ban on network calls), and diff-scoped AST mutation testing (`G3`, threshold `0.70`).
+- **Resilient multi-provider LLM layer** — role-based models (`PROPOSE_*`, `AUTHOR_*`, `JUDGE_*`, `SOLVER_*`), multi-key rotation, capped backoff on 503/429/timeout, and optional `FALLBACK_*` provider failover.
 
 ---
 
@@ -77,16 +76,21 @@ factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1
 harbor run -p <task_dir> -a nop -k 1 -o runs/val_nop --no-delete -y      # Expected: 0.0 (feature tests fail, regressions pass)
 harbor run -p <task_dir> -a oracle -k 1 -o runs/val_oracle --no-delete -y # Expected: 1.0 (all feature + regression tests pass)
 ```
-Or run every gate (G1–G6) at once. This needs a judge model for G4 (see the table below); add `--skip-llm-judge` if you don't have one:
+Or run all quality gates (`G1`–`G8c`) at once:
 ```bash
-factory validate --task <task_dir> --out runs/val/<task> --with-mutation --with-flakiness
+factory validate --task <task_dir> --out runs/val/<task> \
+  --with-mutation --with-flakiness --with-solvability --with-alt-solution
 ```
 
-### 5. Reproduce a Run Without an API Key (Record / Replay)
-Every `factory run` records each model response in `<out>/llm_cache/` (prompts and responses only; no keys or endpoints). Replaying that cache regenerates the same tasks with no model calls:
+### 5. Reproduce Offline in One Command (Record / Replay)
+Every `factory run` records each model response in `<out>/llm_cache/` (prompts and responses only; no keys or endpoints). Replaying that cache regenerates the exact tasks with no API key:
+```bash
+./scripts/demo.sh runs/submission_5/llm_cache runs/demo_replay
+```
+Or directly via CLI:
 ```bash
 factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --out runs/replay \
-  --replay runs/latest/llm_cache
+  --replay runs/submission_5/llm_cache
 ```
 Replay uses the model name and seed recorded in the cache's `manifest.json`. If the run asks for anything not in the cache (different commit, code version or prompts), it stops with exit code `2` instead of calling a model. Profiling and Harbor/Docker validation still run for real. Use `--llm-cache <dir>` to record elsewhere, or `--no-llm-cache` to disable recording.
 

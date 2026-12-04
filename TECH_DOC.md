@@ -37,14 +37,16 @@ Every stage writes JSON to the run directory (`--out`), so runs can be inspected
 | Gate | Check | Implementation |
 |---|---|---|
 | G0 Baseline | Full suite green 3/3 at `base_commit` | Stage 1 |
-| G1 Nop | `harbor run -a nop` → `0.0`, feature tests fail, regressions pass | `harness/runner.py` |
+| G1 Nop | `harbor run -a nop` → `0.0`, feature tests fail on assertions/missing attrs, regressions pass | `harness/runner.py` (`classify_nop_failure_reasons` rejects `ImportError`/`SyntaxError`/fixture errors) |
 | G2 Oracle | `harbor run -a oracle` → `1.0` | `harness/runner.py` |
-| G3 Mutation | Feature tests kill ≥ 70% of mutants | `gates/mutation.py`: built-in diff-scoped mutator. Applies single-line text swaps (`==`/`!=`, `is None`/`is not None`, `in`/`not in`, `True`/`False`) to lines **added by the reference patch** (max 15 per file), then runs the feature tests in the task's Docker image. Not `mutmut`; not AST-based. |
-| G4 Spec alignment | `instruction.md` has numbered requirements; `test_feature.py` has `test_*` functions | `gates/alignment.py` + `cli.py`. Structural check, then an LLM judge (prompt `g4-align-v2`, temperature 0, `JUDGE_*` env vars, falls back to the author model with a warning). A judge error fails the gate. `--skip-llm-judge` = structural only. |
+| G3 Mutation | Feature tests kill ≥ 70% of diff-scoped AST mutants | `gates/mutation.py`: AST mutator over diff-changed lines (`cmp_flip`, `bool_negate`, `bool_op_swap`, `return_none`, `const_delta`, `stmt_delete`, `arg_drop`), filtering invalid/equivalent mutants and reporting surviving mutants |
+| G4 Spec alignment | `instruction.md` requirements ↔ tests | `gates/alignment.py` + `cli.py`: structural + LLM judge (`g4-align-v2`); warns on same family as author and fails closed under `--strict-judge` |
 | G5 Flakiness | `nop` and `oracle` repeated 3×, identical results | `gates/flakiness.py` |
-| G6 Hygiene | Required files present; `base_commit` is a 40-char SHA; Dockerfile does not `COPY`/`ADD` `tests/` or `solution/`; `instruction.md` does not contain test function names or reference-patch code lines | `gates/hygiene.py` |
-| G7 Novelty | Section 4 | `propose/guards.py` |
-| G8 Variation | Section 4 | `propose/guards.py` |
+| G6 Hygiene | Required files, 40-char SHA, clean Dockerfile, no leakage, no network APIs | `gates/hygiene.py` (blocks `urllib.request`, `requests`, `httpx`, `aiohttp`, `http.client`, `socket` in feature tests) |
+| G7 Novelty | Name-based corpus + behavioral upstream run | `propose/guards.py`: checks upstream code/docs/commits AND executes `fail_to_pass` in Docker against `origin/main` and latest release tag |
+| G8 Variation | 5 non-overlapping buckets, distinct symbols, low similarity | `propose/guards.py` |
+| G8b Solvability | Independent solver K-attempt pass rate from `instruction.md` only | `gates/solvability.py`: records `0/K` (`unsolvable`) and tiny-diff `K/K` (`trivial`); `--strict-solvability` fails on flagged tasks |
+| G8c Alt solution | Second structurally different implementation from spec only | `gates/solvability.py`: detects over-specified tests when alternative design fails hidden tests |
 
 ## 4. Variation and novelty strategy
 
@@ -70,7 +72,7 @@ Proposals are also rejected if they share a new symbol with an accepted task, or
 | Python | 3.12+ (`harbor==0.25.0` requires `>=3.12`); tested on `3.12.13`, `3.13.12`, container `3.13`. Dependencies pinned in `requirements.lock`. |
 | Harness | `harbor==0.25.0`; Docker `29.9.0` on `linux/x86_64` (reference runner; Arch/Omarchy also needs `docker-compose` and `docker-buildx`); Colima `29.5.2` on macOS `arm64` with `--platform linux/amd64` verified |
 | Other | `pytest==9.2.0`, `openai`, `pydantic`, `python-dotenv`, Python `ast`, `git apply` |
-| LLM access | One OpenAI-compatible client (`llm/client.py`). Configured only by env vars: `OPENAI_BASE_URL`, `OPENAI_API_KEY` / `OPENAI_API_KEYS` (429 key rotation), `MODEL_NAME`, `OLLAMA_NUM_CTX` (`GEMINI_*` fallbacks). Works with local Ollama (`num_ctx` passed explicitly, default `65536`). Code default when `MODEL_NAME` is unset: `qwen2.5-coder:14b`. |
+| LLM access | Role-based client (`PROPOSE_*`, `AUTHOR_*`, `JUDGE_*`, `SOLVER_*`) with `OPENAI_*`/`MODEL_NAME` defaults, `FALLBACK_*` provider failover, key rotation, capped backoff (`max(6, keys*3)`), and `LLM_TIMEOUT_SEC` (default `120s`). |
 | Model, reference run | `gemini-flash-lite-latest` via Google AI Studio's OpenAI-compatible endpoint (free tier), `linux/x86_64` |
 | Model, evaluation run | `nvidia/nemotron-3.5-super-vl-120b-a12b` via NVIDIA NIM (`https://integrate.api.nvidia.com/v1`), macOS `arm64` |
 | Generation settings | temperature `0.2`, seed from `--seed` (default `42`, not sent to Google's endpoint), JSON-object response mode, pydantic-validated outputs |
@@ -119,15 +121,14 @@ LLM output is not bit-reproducible across providers or model updates, even with 
 ## 7. Assumptions
 
 - The click suite at `base_commit` is deterministic once flaky tests are quarantined (observed: 3/3 green, 0 flaky).
-- Feature tests run offline. Harbor's Docker provider rejects `network_mode = "no-network"`, so packages declare `network_mode = "public"`. The generated tests are not designed to use the network, but no gate enforces this and the container is not network-isolated.
+- Feature tests run offline. Harbor's Docker provider (`0.25.0`) rejects `network_mode = "no-network"`, so packages declare `network_mode = "public"`. Mitigations: all dependencies (`pytest`, `click`) are pre-installed during `docker build`, feature tests make zero network calls, and `G6_hygiene` enforces a static AST/regex ban on network APIs (`requests`, `httpx`, `aiohttp`, `urllib.request`, `http.client`, `socket`) in `tests/test_feature.py`.
 - `instruction.md` is the only file the evaluated agent sees; tests and solution are mounted only at verification time.
 
 ## Known limitations
 
 - **G4 in the reference run was structural only.** The run in 6A predates the judge being wired into `factory validate`, so its `Pass` means "has numbered requirements and test functions". UNVERIFIED: the 5 tasks have not been re-validated with the judge. The judge is itself an LLM: use a different model family from the author (`JUDGE_MODEL`) to avoid self-grading, and treat its verdict as a check, not proof.
-- **G7 novelty is name-based.** It now reads upstream code, docs and full commit messages, and fails closed when upstream is unreachable, but it still only catches reuse of the declared symbol names. A feature that exists (or was rejected upstream) under a different name is not detected; for example, command aliases were requested in click issues #28 and #1346 and closed unmerged. Proposals are only checked against the upstream ref you fetch, not open PRs or forks.
-- **Replay is exact only for the recorded inputs.** A different commit, code version or prompt version causes a cache miss (exit 2) rather than a silent model call.
-- **G3 mutation is narrow.** Only a handful of operator/boolean swaps on added lines are tried; arithmetic, boundary and deleted-statement mutants are never generated, and equivalent mutants are not filtered out. A high score shows the tests catch these specific swaps, not broken implementations in general.
-- **Network is not blocked at test time** (see Assumptions).
+- **G7 behavioral + name checks.** Name-based corpus checks (`src/`, docs, changelog, full commits) run upfront, and `G7_behavioral` executes `fail_to_pass` tests in Docker against `origin/main` and latest release tag to reject already-existing features. Proposals against open unmerged PRs/forks outside `upstream_ref` are still out of scope.
+- **G3 mutation.** Uses 7 diff-scoped AST operators and excludes invalid/equivalent mutants; only mutates diff-introduced lines (max 15 per file), not untouched core functions.
+- **Container network isolation.** Harbor `0.25.0` rejects `network_mode = "no-network"`; offline execution relies on pre-installed image deps plus `G6_hygiene`'s static ban on network imports/calls rather than iptables blocking.
 - **Patch authoring depends on the model.** Producing exact `search`/`replace` blocks across multi-file edits in a 149 KB `core.py` is the main failure point; weaker models (see 6B) fail here.
 - **One repository only.** Profile, map and Dockerfile rendering assume a pure-Python `src/` layout.
