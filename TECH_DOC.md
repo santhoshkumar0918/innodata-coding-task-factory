@@ -40,7 +40,7 @@ Every stage writes JSON to the run directory (`--out`), so runs can be inspected
 | G1 Nop | `harbor run -a nop` → `0.0`, feature tests fail, regressions pass | `harness/runner.py` |
 | G2 Oracle | `harbor run -a oracle` → `1.0` | `harness/runner.py` |
 | G3 Mutation | Feature tests kill ≥ 70% of mutants | `gates/mutation.py`: built-in diff-scoped mutator. Applies single-line text swaps (`==`/`!=`, `is None`/`is not None`, `in`/`not in`, `True`/`False`) to lines **added by the reference patch** (max 15 per file), then runs the feature tests in the task's Docker image. Not `mutmut`; not AST-based. |
-| G4 Spec alignment | `instruction.md` has numbered requirements; `test_feature.py` has `test_*` functions | `gates/alignment.py`. An optional LLM judge (prompt `g4-align-v1`) runs only when a model backend is supplied. |
+| G4 Spec alignment | `instruction.md` has numbered requirements; `test_feature.py` has `test_*` functions | `gates/alignment.py` + `cli.py`. Structural check, then an LLM judge (prompt `g4-align-v2`, temperature 0, `JUDGE_*` env vars, falls back to the author model with a warning). A judge error fails the gate. `--skip-llm-judge` = structural only. |
 | G5 Flakiness | `nop` and `oracle` repeated 3×, identical results | `gates/flakiness.py` |
 | G6 Hygiene | Required files present; `base_commit` is a 40-char SHA; Dockerfile does not `COPY`/`ADD` `tests/` or `solution/`; `instruction.md` does not contain test function names or reference-patch code lines | `gates/hygiene.py` |
 | G7 Novelty | Section 4 | `propose/guards.py` |
@@ -58,7 +58,9 @@ Every stage writes JSON to the run directory (`--out`), so runs can be inspected
 
 Proposals are also rejected if they share a new symbol with an accepted task, or if their title + summary + requirements have token Jaccard similarity ≥ `0.55` with an accepted task.
 
-**Novelty (G7).** A proposal is rejected if any of its declared new symbols appears (word-boundary match) in click's `src/` or `CHANGES.md` at `base_commit`, or in `git log <base_commit>..origin/main --oneline` when `origin/main` exists in the clone. Proposals whose title or summary uses bug-fix language are rejected.
+**Novelty (G7).** Before proposing, `factory run` fetches `--upstream-ref` (default `origin/main`; `--no-fetch` uses the local ref) and reads, from git objects, click's `src/` plus `docs/`, `CHANGES.*` and `README.*` at both `base_commit` and the upstream tip, and the full messages of every commit in `base_commit..upstream`. A proposal is rejected if any declared new symbol (the dotted name and its leaf, e.g. `Group.aliases` → `aliases`) appears with word boundaries in that code; prose and commit messages are checked only for identifier-like terms (flags, or names with `_`, `.` or capitals) to avoid rejecting ordinary English words. If the clone, base commit or upstream ref cannot be read, the run exits with status 1 rather than skipping the check. Corpus metadata (upstream SHA, commits ahead, paths) is saved to `novelty_corpus.json`. Proposals whose title or summary uses bug-fix language are rejected.
+
+**Reproducibility.** Every LLM response is recorded in `<out>/llm_cache/`, keyed by a SHA-256 of model, temperature, seed and prompts. `factory run --replay <cache>` serves every call from the cache with no API key and exits with status 2 on any cache miss.
 
 ## 5. Declared tools, models and environment
 
@@ -72,7 +74,7 @@ Proposals are also rejected if they share a new symbol with an accepted task, or
 | Model, reference run | `gemini-flash-lite-latest` via Google AI Studio's OpenAI-compatible endpoint (free tier), `linux/x86_64` |
 | Model, evaluation run | `nvidia/nemotron-3.5-super-vl-120b-a12b` via NVIDIA NIM (`https://integrate.api.nvidia.com/v1`), macOS `arm64` |
 | Generation settings | temperature `0.2`, seed from `--seed` (default `42`, not sent to Google's endpoint), JSON-object response mode, pydantic-validated outputs |
-| Prompt versions | `author-v1:{spec,tests,patch,patch_fix}`, `g4-align-v1`; logged with model name for every call in `run_summary.json` |
+| Prompt versions | `author-v1:{spec,tests,patch,patch_fix}`, `g4-align-v2`; logged with model name for every call in `run_summary.json` |
 
 ## 6. Validation results and manual fixes
 
@@ -88,7 +90,7 @@ Generated output is gitignored and not committed to this repo. From 15 proposals
 | `interactive-prompt-type-validation` | `validation_semantics` | 0.0 | 1.0 (7/7) | 3/3 (1.00) | Pass* | 3× Pass | Clean |
 | `markdown-help-output-formatter` | `output_formatting` | 0.0 | 1.0 (7/7) | 5/5 (1.00) | Pass* | 3× Pass | Clean |
 
-\* Structural check only; see Known limitations.
+\* Structural check only: this run predates the LLM judge in `factory validate`. See Known limitations.
 
 **Manual fixes** (detailed in `runs/final_5/EVIDENCE_REPORT.md` section 5 on the reference runner):
 
@@ -122,8 +124,9 @@ LLM output is not bit-reproducible across providers or model updates, even with 
 
 ## Known limitations
 
-- **G4 is structural in the reference run.** `factory validate` calls the alignment gate without a model backend, so the `Pass` for all 5 tasks means "has numbered requirements and test functions", not "an LLM judge confirmed every assertion is derivable from the spec".
-- **G7 novelty is name-based.** It catches reuse of the same symbol names. It does not catch a feature that already exists under a different name, and it reads upstream commit *messages*, not upstream code. If the clone has no `origin/main`, the upstream part is skipped without a warning. The five accepted features should be checked by hand against current upstream click before submission.
+- **G4 in the reference run was structural only.** The run in 6A predates the judge being wired into `factory validate`, so its `Pass` means "has numbered requirements and test functions". UNVERIFIED: the 5 tasks have not been re-validated with the judge. The judge is itself an LLM: use a different model family from the author (`JUDGE_MODEL`) to avoid self-grading, and treat its verdict as a check, not proof.
+- **G7 novelty is name-based.** It now reads upstream code, docs and full commit messages, and fails closed when upstream is unreachable, but it still only catches reuse of the declared symbol names. A feature that exists (or was rejected upstream) under a different name is not detected; for example, command aliases were requested in click issues #28 and #1346 and closed unmerged. Proposals are only checked against the upstream ref you fetch, not open PRs or forks.
+- **Replay is exact only for the recorded inputs.** A different commit, code version or prompt version causes a cache miss (exit 2) rather than a silent model call.
 - **G3 mutation is narrow.** Only a handful of operator/boolean swaps on added lines are tried; arithmetic, boundary and deleted-statement mutants are never generated, and equivalent mutants are not filtered out. A high score shows the tests catch these specific swaps, not broken implementations in general.
 - **Network is not blocked at test time** (see Assumptions).
 - **Patch authoring depends on the model.** Producing exact `search`/`replace` blocks across multi-file edits in a 149 KB `core.py` is the main failure point; weaker models (see 6B) fail here.

@@ -12,7 +12,9 @@ AI coding benchmarks often fail because tasks are hand-written, leak git history
 This factory solves that automatically with a **spec-first, fail-closed pipeline**:
 
 - **New features only** — zero bug-fix tasks; every task starts from the unmodified `pallets/click` commit (`cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`).
-- **Novelty check** — rejects candidates whose new symbols already appear in click's source or `CHANGES.md` at `base_commit`, or in upstream commit messages when `origin/main` is fetched locally (see [TECH_DOC.md](TECH_DOC.md#known-limitations) for what this does not catch).
+- **Novelty check (fail closed)** — each run fetches upstream click and rejects candidates whose new symbols already appear in click's code, docs, changelog or commit messages at `base_commit` or the latest upstream commit; if upstream can't be read, the run stops (see [TECH_DOC.md](TECH_DOC.md#known-limitations) for what this does not catch).
+- **LLM spec/test judge** — `factory validate` asks a judge model (ideally a different family from the author) whether every requirement is tested and every test is derivable from `instruction.md`; no verdict means fail.
+- **Reproducible without keys** — every run records its model responses; `--replay` reruns it with no API key.
 - **5 distinct tasks** — forced across 5 different change categories (new rule, feature interaction, output/formatting, validation/error semantics, configuration/defaults).
 - **Real Docker validation** — every task must pass Harbor `nop` (`0.0` *because* feature tests fail while regressions pass) and `oracle` (`1.0`), repeated 3x for zero flakiness.
 - **Mutation-tested** — a built-in diff-scoped mutator (operator/boolean swaps on lines added by the reference patch, run inside Docker) checks that the feature tests catch broken implementations (threshold `0.70`).
@@ -131,5 +133,5 @@ Baseline: `2434` stable passing tests (3/3 runs, `0` flaky) and `17` modules / `
 | `markdown-help-output-formatter` | `output_formatting` | `0.0` (P2P pass) | `1.0` (7/7) | `5/5` (`1.0000`) | Pass | Pass | Clean |
 
 - **Manual Fixes Applied & Documented:** See `runs/final_5/EVIDENCE_REPORT.md` Section 5 (fixed subclass ordering below `HelpFormatter` in `formatting.py`, `Option.__init__` `conflicts_with` handling, standalone `CliRunner` / `visible_prompt_func` test fixtures, `prompt_with_validation` export, and `G6` signature line-wrapping). Pipeline root causes were also fixed in `src/task_factory/author/author.py`, `src/task_factory/llm/client.py`, `src/task_factory/gates/mutation.py`, `src/task_factory/report/evidence.py`, and `src/task_factory/cli.py`.
-- **G4 note:** `factory validate` currently runs G4 without an LLM judge, so the `Pass` above means every task has numbered requirements and `test_*` functions; the model-based spec/test alignment judge exists in `gates/alignment.py` but was not invoked for these runs.
+- **G4 note:** these results predate the LLM judge being wired into `factory validate`, so the `Pass` above means every task has numbered requirements and `test_*` functions. Re-running `factory validate` now also runs the judge (set `JUDGE_MODEL` etc. to a different model family than the author). UNVERIFIED: the 5 tasks have not yet been re-validated with the judge.
 - **Harbor Compose Note:** Running `harbor run` / `factory validate` on Arch/Omarchy requires `docker-compose` and `docker-buildx` alongside `docker`.
