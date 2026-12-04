@@ -1,7 +1,15 @@
 import json
 from pathlib import Path
 
-from task_factory.propose.guards import check_novelty, select_diverse_proposals
+import pytest
+
+from task_factory.propose.guards import (
+    NoveltyUnavailable,
+    build_novelty_corpus,
+    check_novelty,
+    select_diverse_proposals,
+    symbol_search_terms,
+)
 from task_factory.propose.proposer import FeatureProposal
 
 
@@ -17,13 +25,12 @@ def _make_prop(slug: str, bucket: str, symbol: str, summary: str) -> FeatureProp
     )
 
 
-def test_check_novelty_rejects_existing_and_bugfix(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    (repo / "src" / "click").mkdir(parents=True)
-    (repo / "src" / "click" / "core.py").write_text("def existing_helper():\n    pass\n")
+def test_check_novelty_rejects_existing_and_bugfix(make_repos) -> None:
+    repos = make_repos({"src/click/core.py": "def existing_helper():\n    pass\n"})
+    corpus = build_novelty_corpus(repo_path=repos.clone, base_commit=repos.base_commit)
 
     existing = _make_prop("dup", "new_rule", "existing_helper", "Add existing_helper")
-    ok, reason = check_novelty(proposal=existing, repo_path=repo, base_commit="a" * 40)
+    ok, reason = check_novelty(proposal=existing, corpus=corpus)
     assert ok is False
     assert "already exists" in reason
 
@@ -36,19 +43,92 @@ def test_check_novelty_rejects_existing_and_bugfix(tmp_path: Path) -> None:
         new_symbols=["brand_new_sym"],
         requirements=["R1", "R2"],
     )
-    ok_bf, reason_bf = check_novelty(proposal=bugfix, repo_path=repo, base_commit="a" * 40)
+    ok_bf, reason_bf = check_novelty(proposal=bugfix, corpus=corpus)
     assert ok_bf is False
     assert "bug fix" in reason_bf
 
     novel = _make_prop("brand-new", "new_rule", "brand_new_sym", "Add brand_new_sym support")
-    ok_n, _ = check_novelty(proposal=novel, repo_path=repo, base_commit="a" * 40)
+    ok_n, _ = check_novelty(proposal=novel, corpus=corpus)
     assert ok_n is True
 
 
-def test_select_diverse_proposals_enforces_buckets_and_logs_rejections(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    (repo / "src" / "click").mkdir(parents=True)
-    (repo / "src" / "click" / "core.py").write_text("class Group:\n    pass\n")
+def test_novelty_fetches_upstream_and_rejects_features_added_there(make_repos) -> None:
+    repos = make_repos({"src/click/core.py": "class Group:\n    pass\n"})
+    # Upstream gains features after the clone was made; only a fetch reveals them.
+    repos.push_upstream({"src/click/core.py": "class Group:\n    def add_alias(self):\n        pass\n"}, "Refactor")
+    repos.push_upstream({"CHANGES.md": "- Add `Option.strict_mode`.\n"}, "Docs")
+    repos.push_upstream({"src/click/extra.py": "x = 1\n"}, "Add `deprecated_alias_warning` support")
+
+    prop = _make_prop("alias", "new_rule", "Group.add_alias", "Add aliases")
+    stale = build_novelty_corpus(repo_path=repos.clone, base_commit=repos.base_commit, fetch=False)
+    assert check_novelty(proposal=prop, corpus=stale)[0] is True
+
+    fresh = build_novelty_corpus(repo_path=repos.clone, base_commit=repos.base_commit)
+    ok, reason = check_novelty(proposal=prop, corpus=fresh)
+    assert ok is False
+    assert "upstream source" in reason
+
+    ok_doc, reason_doc = check_novelty(
+        proposal=_make_prop("strict", "new_rule", "Option.strict_mode", "Add strict"), corpus=fresh
+    )
+    assert ok_doc is False
+    assert "docs/changelog" in reason_doc
+
+    ok_msg, reason_msg = check_novelty(
+        proposal=_make_prop("depr", "new_rule", "deprecated_alias_warning", "Add warning"), corpus=fresh
+    )
+    assert ok_msg is False
+    assert "commit messages" in reason_msg
+
+
+def test_plain_words_in_prose_do_not_reject_but_identifiers_do(make_repos) -> None:
+    repos = make_repos(
+        {
+            "src/click/core.py": "class Group:\n    pass\n",
+            "docs/extending.md": "Many tools support aliases for commands. See `make_pass_decorator`.\n",
+        }
+    )
+    corpus = build_novelty_corpus(repo_path=repos.clone, base_commit=repos.base_commit)
+    ok_alias, _ = check_novelty(proposal=_make_prop("ali", "new_rule", "Group.aliases", "Add aliases"), corpus=corpus)
+    assert ok_alias is True
+    ok_dec, _ = check_novelty(proposal=_make_prop("dec", "new_rule", "make_pass_decorator", "x"), corpus=corpus)
+    assert ok_dec is False
+
+
+def test_novelty_fails_closed_when_upstream_unavailable(make_repos, tmp_path: Path) -> None:
+    repos = make_repos({"src/click/core.py": "x = 1\n"})
+
+    with pytest.raises(NoveltyUnavailable, match="base commit"):
+        build_novelty_corpus(repo_path=repos.clone, base_commit="b" * 40)
+    with pytest.raises(NoveltyUnavailable, match="upstream ref"):
+        build_novelty_corpus(
+            repo_path=repos.clone, base_commit=repos.base_commit, upstream_ref="origin/nope", fetch=False
+        )
+    with pytest.raises(NoveltyUnavailable, match="could not fetch"):
+        build_novelty_corpus(repo_path=repos.clone, base_commit=repos.base_commit, upstream_ref="origin/nope")
+
+    plain = tmp_path / "plain"
+    (plain / "src").mkdir(parents=True)
+    with pytest.raises(NoveltyUnavailable, match="not a git repository"):
+        build_novelty_corpus(repo_path=plain, base_commit=repos.base_commit)
+
+
+def test_symbol_search_terms() -> None:
+    assert symbol_search_terms("Option.conflicts_with()") == ["Option.conflicts_with", "conflicts_with"]
+    assert symbol_search_terms("`--strict`") == ["--strict"]
+    assert symbol_search_terms("  ") == []
+
+
+def test_cli_flag_symbols_match_on_flag_boundaries(make_repos) -> None:
+    repos = make_repos({"src/click/core.py": "OPTS = ['--strict-mode']\n"})
+    corpus = build_novelty_corpus(repo_path=repos.clone, base_commit=repos.base_commit)
+    assert check_novelty(proposal=_make_prop("flag-1", "new_rule", "--strict", "x"), corpus=corpus)[0] is True
+    assert check_novelty(proposal=_make_prop("flag-2", "new_rule", "--strict-mode", "x"), corpus=corpus)[0] is False
+
+
+def test_select_diverse_proposals_enforces_buckets_and_logs_rejections(make_repos, tmp_path: Path) -> None:
+    repos = make_repos({"src/click/core.py": "class Group:\n    pass\n"})
+    corpus = build_novelty_corpus(repo_path=repos.clone, base_commit=repos.base_commit)
 
     proposals = [
         _make_prop("prop-1", "new_rule", "sym_one", "Add alias support for CLI commands"),
@@ -59,8 +139,7 @@ def test_select_diverse_proposals_enforces_buckets_and_logs_rejections(tmp_path:
     rej_path = tmp_path / "rejected.json"
     selected, rejected = select_diverse_proposals(
         proposals=proposals,
-        repo_path=repo,
-        base_commit="a" * 40,
+        corpus=corpus,
         target_count=5,
         rejected_out_path=rej_path,
     )

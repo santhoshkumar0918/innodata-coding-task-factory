@@ -22,7 +22,12 @@ from task_factory.harness.runner import validate_task_package
 from task_factory.llm.client import LLMCallRecord, LLMConfig, OpenAIChatBackend
 from task_factory.map.mapper import map_python_package
 from task_factory.profile.profiler import profile_repository
-from task_factory.propose.guards import check_novelty, select_diverse_proposals
+from task_factory.propose.guards import (
+    NoveltyUnavailable,
+    build_novelty_corpus,
+    check_novelty,
+    select_diverse_proposals,
+)
 from task_factory.propose.proposer import FeatureProposal, propose_features
 from task_factory.report.evidence import (
     GateRecord,
@@ -52,6 +57,16 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--harbor-bin", default="harbor", help="Harbor executable.")
     run_parser.add_argument("--skip-profile", action="store_true", help="Reuse existing profile/pass_to_pass.json.")
     run_parser.add_argument("--resume", action="store_true", help="Reuse persisted stage outputs in --out when available.")
+    run_parser.add_argument(
+        "--upstream-ref",
+        default="origin/main",
+        help="Upstream '<remote>/<branch>' that features must not already exist in (G7).",
+    )
+    run_parser.add_argument(
+        "--no-fetch",
+        action="store_true",
+        help="Do not fetch --upstream-ref before the novelty check; use the existing local ref (must exist).",
+    )
 
     val_parser = subparsers.add_parser(
         "validate",
@@ -106,6 +121,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("[Stage 2] Mapping repository AST...", flush=True)
         repo_map = map_python_package(pkg_dir, out_path=out_dir / "repo_map.json")
 
+        # Stage 4 prerequisite: novelty corpus (fail closed if upstream cannot be read)
+        print(f"[Stage 4] Building novelty corpus (base + {args.upstream_ref})...", flush=True)
+        try:
+            corpus = build_novelty_corpus(
+                repo_path=repo_path,
+                base_commit=args.commit,
+                upstream_ref=args.upstream_ref,
+                fetch=not args.no_fetch,
+            )
+        except NoveltyUnavailable as exc:
+            print(f"[Stage 4] Novelty check unavailable, aborting (fail closed): {exc}", file=sys.stderr)
+            return 1
+        (out_dir / "novelty_corpus.json").write_text(json.dumps(corpus.summary(), indent=2) + "\n")
+
         # Stage 3 & 4: Propose + Novelty & Variation Guards
         llm_cfg = LLMConfig.from_env(seed=args.seed)
         backend = OpenAIChatBackend(llm_cfg)
@@ -138,8 +167,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             selected, rejected = select_diverse_proposals(
                 proposals=proposals,
-                repo_path=repo_path,
-                base_commit=args.commit,
+                corpus=corpus,
                 target_count=args.n,
                 rejected_out_path=rej_path,
             )
@@ -153,7 +181,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         fallbacks_by_bucket: dict[str, list[FeatureProposal]] = {}
         for p in proposals:
             if p.task_slug not in selected_slugs:
-                ok_novel, _ = check_novelty(proposal=p, repo_path=repo_path, base_commit=args.commit)
+                ok_novel, _ = check_novelty(proposal=p, corpus=corpus)
                 if ok_novel:
                     fallbacks_by_bucket.setdefault(p.bucket, []).append(p)
 

@@ -40,10 +40,9 @@ def test_cli_report_command(tmp_path: Path) -> None:
     assert "t1" in dest.read_text()
 
 
-def test_cli_run_resume_reuses_persisted_stages(tmp_path: Path, monkeypatch) -> None:
-    repo = tmp_path / "repo"
-    (repo / "src" / "click").mkdir(parents=True)
-    (repo / "src" / "click" / "core.py").write_text("class Command:\n    pass\n")
+def test_cli_run_resume_reuses_persisted_stages(tmp_path: Path, monkeypatch, make_repos) -> None:
+    repos = make_repos({"src/click/core.py": "class Command:\n    pass\n"})
+    repo = repos.clone
 
     out = tmp_path / "run"
     (out / "profile").mkdir(parents=True)
@@ -65,10 +64,26 @@ def test_cli_run_resume_reuses_persisted_stages(tmp_path: Path, monkeypatch) -> 
     )
 
     monkeypatch.setenv("MODEL_NAME", "test-model")
-    rc = main(["run", "--repo", str(repo), "--commit", "a" * 40, "--n", "1", "--out", str(out), "--resume"])
+    rc = main(["run", "--repo", str(repo), "--commit", repos.base_commit, "--n", "1", "--out", str(out), "--resume"])
     assert rc == 0
     summary = json.loads((out / "run_summary.json").read_text())
     assert summary["validated"] == ["new-opt"]
     assert summary["model"] == "test-model"
     assert summary["llm_calls"] == []
     assert (out / "REPORT.md").exists()
+    corpus_meta = json.loads((out / "novelty_corpus.json").read_text())
+    assert corpus_meta["upstream_ref"] == "origin/main"
+    assert corpus_meta["base_commit"] == repos.base_commit
+
+
+def test_cli_run_aborts_when_novelty_corpus_unavailable(tmp_path: Path, monkeypatch) -> None:
+    repo = tmp_path / "plain"
+    (repo / "src" / "click").mkdir(parents=True)
+    (repo / "src" / "click" / "core.py").write_text("x = 1\n")
+    out = tmp_path / "run"
+    (out / "profile").mkdir(parents=True)
+    (out / "profile" / "pass_to_pass.json").write_text("[]")
+    monkeypatch.setenv("MODEL_NAME", "test-model")
+    rc = main(["run", "--repo", str(repo), "--commit", "a" * 40, "--n", "1", "--out", str(out), "--resume"])
+    assert rc == 1
+    assert not (out / "proposals.json").exists()
