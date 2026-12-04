@@ -20,7 +20,7 @@ from task_factory.gates.mutation import run_mutation_gate
 from task_factory.harbor.package import HarborTaskSpec, render_solve_sh, write_harbor_package
 from task_factory.harness.runner import validate_task_package
 from task_factory.llm.cache import CachingBackend, ReplayMiss, replay_config
-from task_factory.llm.client import ChatBackend, LLMCallRecord, LLMConfig, OpenAIChatBackend
+from task_factory.llm.client import ChatBackend, LLMCallRecord, LLMConfig, OpenAIChatBackend, model_family
 from task_factory.map.mapper import map_python_package
 from task_factory.profile.profiler import profile_repository
 from task_factory.propose.guards import (
@@ -102,6 +102,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run G4 as a structural check only (no LLM judge). The evidence records llm_judged=false.",
     )
+    val_parser.add_argument(
+        "--strict-judge",
+        action="store_true",
+        help="Fail G4 if the judge model shares the same model family as the authoring model.",
+    )
 
     rep_parser = subparsers.add_parser(
         "report",
@@ -122,23 +127,41 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _run_alignment_gate(task_dir: Path, *, skip_llm_judge: bool) -> GateRecord:
+def _run_alignment_gate(
+    task_dir: Path,
+    *,
+    skip_llm_judge: bool,
+    strict_judge: bool = False,
+) -> GateRecord:
     """G4 with the LLM judge (default) or structural-only when explicitly skipped."""
     if skip_llm_judge:
         return check_spec_alignment(task_dir=task_dir)
     judge_cfg = LLMConfig.judge_from_env()
-    author_model = LLMConfig.from_env().model
-    if judge_cfg.model == author_model:
-        print(
-            f"[G4] Warning: judge model {judge_cfg.model!r} is the same as the authoring model; "
-            "set JUDGE_MODEL (and JUDGE_BASE_URL/JUDGE_API_KEY) to a different model family for an independent check.",
-            file=sys.stderr,
+    author_model = LLMConfig.for_role("author").model
+    same_family = model_family(judge_cfg.model) == model_family(author_model)
+    if same_family:
+        msg = (
+            f"[G4] WARNING: judge model {judge_cfg.model!r} (family={model_family(judge_cfg.model)}) "
+            f"matches author model {author_model!r}; set JUDGE_MODEL to a different family."
         )
+        print(msg, file=sys.stderr, flush=True)
+        if strict_judge:
+            return GateRecord(
+                gate="G4_spec_alignment",
+                passed=False,
+                detail=f"fail_closed: --strict-judge forbids same-family judge ({judge_cfg.model} vs {author_model})",
+                metrics={
+                    "judge_model": judge_cfg.model,
+                    "author_model": author_model,
+                    "judge_independent_of_author": False,
+                    "llm_judged": False,
+                },
+            )
     print(f"[G4] Judging spec/test alignment with {judge_cfg.model}...", flush=True)
     record = check_spec_alignment(task_dir=task_dir, backend=OpenAIChatBackend(judge_cfg), config=judge_cfg)
     return replace(
         record,
-        metrics={**record.metrics, "judge_independent_of_author": judge_cfg.model != author_model},
+        metrics={**record.metrics, "judge_independent_of_author": not same_family},
     )
 
 
@@ -204,7 +227,7 @@ def _dispatch(args: argparse.Namespace) -> int:
         (out_dir / "novelty_corpus.json").write_text(json.dumps(corpus.summary(), indent=2) + "\n")
 
         # Stage 3 & 4: Propose + Novelty & Variation Guards
-        llm_cfg, backend, llm_cache = _make_llm(args, out_dir)
+        propose_cfg, propose_backend, propose_cache, llm_cfg, backend, llm_cache = _make_role_llms(args, out_dir)
         llm_records: list[LLMCallRecord] = []
 
         proposals_path = out_dir / "proposals.json"
@@ -215,11 +238,11 @@ def _dispatch(args: argparse.Namespace) -> int:
             proposals = [FeatureProposal(**d) for d in json.loads(proposals_path.read_text())]
             print(f"[Stage 3] Resumed {len(proposals)} proposals from {proposals_path}", flush=True)
         else:
-            print(f"[Stage 3] Proposing candidates via {llm_cfg.model}...", flush=True)
+            print(f"[Stage 3] Proposing candidates via {propose_cfg.model}...", flush=True)
             proposals = propose_features(
                 repo_map=repo_map,
-                backend=backend,
-                config=llm_cfg,
+                backend=propose_backend,
+                config=propose_cfg,
                 count=max(args.n * 3, 12),
                 on_record=llm_records.append,
             )
@@ -386,6 +409,12 @@ def _dispatch(args: argparse.Namespace) -> int:
         summary = {
             "base_commit": args.commit,
             "model": llm_cfg.model,
+            "models": {
+                "propose": propose_cfg.model,
+                "author": llm_cfg.model,
+                "judge": LLMConfig.judge_from_env().model,
+                "solver": LLMConfig.for_role("solver").model,
+            },
             "requested": args.n,
             "selected": len(selected),
             "rejected": len(rejected),
@@ -398,8 +427,8 @@ def _dispatch(args: argparse.Namespace) -> int:
                 else {
                     "mode": llm_cache.mode,
                     "dir": str(llm_cache.cache_dir),
-                    "hits": llm_cache.hits,
-                    "misses": llm_cache.misses,
+                    "hits": llm_cache.hits + (propose_cache.hits if propose_cache and propose_cache is not llm_cache else 0),
+                    "misses": llm_cache.misses + (propose_cache.misses if propose_cache and propose_cache is not llm_cache else 0),
                 }
             ),
         }
@@ -448,7 +477,11 @@ def _dispatch(args: argparse.Namespace) -> int:
                     "f2p_total": oracle_res.f2p_total,
                 },
             ),
-            _run_alignment_gate(task_dir, skip_llm_judge=args.skip_llm_judge),
+            _run_alignment_gate(
+                task_dir,
+                skip_llm_judge=args.skip_llm_judge,
+                strict_judge=args.strict_judge,
+            ),
             check_hygiene(task_dir),
         ]
         if args.with_mutation:
@@ -491,13 +524,39 @@ def _make_llm(args: argparse.Namespace, out_dir: Path) -> tuple[LLMConfig, ChatB
         cache = CachingBackend(cache_dir=cache_dir, config=cfg, mode="replay")
         print(f"[LLM] Replaying {cfg.model} responses from {cache_dir} (no model calls)", flush=True)
         return cfg, cache, cache
-    cfg = LLMConfig.from_env(seed=args.seed)
+    cfg = LLMConfig.for_role("author", seed=args.seed)
     direct = OpenAIChatBackend(cfg)
     if args.no_llm_cache:
         return cfg, direct, None
     cache_dir = Path(args.llm_cache) if args.llm_cache else out_dir / "llm_cache"
     cache = CachingBackend(cache_dir=cache_dir, config=cfg, mode="record", inner=direct)
     return cfg, cache, cache
+
+
+def _make_role_llms(
+    args: argparse.Namespace,
+    out_dir: Path,
+) -> tuple[LLMConfig, ChatBackend, CachingBackend | None, LLMConfig, ChatBackend, CachingBackend | None]:
+    """Return `(propose_cfg, propose_backend, propose_cache, author_cfg, author_backend, author_cache)`."""
+    author_cfg, author_backend, author_cache = _make_llm(args, out_dir)
+    if args.replay:
+        cache_dir = Path(args.replay)
+        propose_dir = cache_dir / "propose"
+        if (propose_dir / "manifest.json").exists():
+            propose_cfg = replay_config(propose_dir)
+            propose_cache = CachingBackend(cache_dir=propose_dir, config=propose_cfg, mode="replay")
+            return propose_cfg, propose_cache, propose_cache, author_cfg, author_backend, author_cache
+        return author_cfg, author_backend, author_cache, author_cfg, author_backend, author_cache
+
+    propose_cfg = LLMConfig.for_role("propose", seed=args.seed)
+    if propose_cfg.model == author_cfg.model and propose_cfg.base_url == author_cfg.base_url:
+        return author_cfg, author_backend, author_cache, author_cfg, author_backend, author_cache
+    direct_propose = OpenAIChatBackend(propose_cfg)
+    if args.no_llm_cache:
+        return propose_cfg, direct_propose, None, author_cfg, author_backend, author_cache
+    cache_dir = Path(args.llm_cache) if args.llm_cache else out_dir / "llm_cache"
+    propose_cache = CachingBackend(cache_dir=cache_dir / "propose", config=propose_cfg, mode="record", inner=direct_propose)
+    return propose_cfg, propose_cache, propose_cache, author_cfg, author_backend, author_cache
 
 
 if __name__ == "__main__":

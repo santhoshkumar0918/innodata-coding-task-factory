@@ -30,6 +30,8 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
+from task_factory.report.evidence import discover_evidence_files
+
 
 def _optional_module(name: str) -> Any:
     """Import a platform-specific module, or None where it does not exist."""
@@ -347,13 +349,10 @@ def load_run_snapshot(run_dir: Path) -> RunSnapshot:
     }
 
     evidence_by_slug: dict[str, dict[str, Any]] = {}
-    evidence_dir = run_dir / "evidence"
-    if evidence_dir.exists():
-        for ev_file in sorted(evidence_dir.glob("*.json")):
-            ev_data = _read_json_safe(ev_file)
-            if isinstance(ev_data, dict):
-                slug = str(ev_data.get("task_name") or ev_file.stem)
-                evidence_by_slug[slug] = ev_data
+    for slug, ev_file in discover_evidence_files(run_dir).items():
+        ev_data = _read_json_safe(ev_file)
+        if isinstance(ev_data, dict):
+            evidence_by_slug[slug] = ev_data
 
     tasks_dir = run_dir / "tasks"
     task_dirs_by_slug: dict[str, Path] = {}

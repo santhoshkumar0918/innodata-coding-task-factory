@@ -39,9 +39,33 @@ def write_task_evidence(evidence: TaskEvidence, out_path: Path) -> Path:
     return out_path
 
 
+def discover_evidence_files(run_dir: Path) -> dict[str, Path]:
+    """Map task slug -> evidence JSON path, preferring `full_val/<task>/evidence.json`."""
+    files: dict[str, Path] = {}
+    evidence_dir = run_dir / "evidence"
+    if evidence_dir.exists():
+        for ev_file in sorted(evidence_dir.glob("*.json")):
+            try:
+                ev_data = json.loads(ev_file.read_text(encoding="utf-8"))
+                slug = str(ev_data.get("task_name") or ev_file.stem)
+            except Exception:
+                slug = ev_file.stem
+            files[slug] = ev_file
+
+    full_val_dir = run_dir / "full_val"
+    if full_val_dir.exists():
+        for child in sorted(full_val_dir.iterdir()):
+            cand = child / "evidence.json"
+            if child.is_dir() and cand.exists():
+                files[child.name] = cand
+
+    return dict(sorted(files.items()))
+
+
 def render_evidence_markdown(run_dir: Path) -> str:
     """Render a Markdown evidence report from run artifacts in `run_dir`."""
-    evidence_files = sorted((run_dir / "evidence").glob("*.json"))
+    discovered = discover_evidence_files(run_dir)
+    evidence_files = list(discovered.values())
     evidences = [json.loads(p.read_text(encoding="utf-8")) for p in evidence_files]
 
     summary_path = run_dir / "run_summary.json"
