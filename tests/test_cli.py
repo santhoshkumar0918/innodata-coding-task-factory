@@ -40,10 +40,9 @@ def test_cli_report_command(tmp_path: Path) -> None:
     assert "t1" in dest.read_text()
 
 
-def test_cli_run_resume_reuses_persisted_stages(tmp_path: Path, monkeypatch) -> None:
-    repo = tmp_path / "repo"
-    (repo / "src" / "click").mkdir(parents=True)
-    (repo / "src" / "click" / "core.py").write_text("class Command:\n    pass\n")
+def test_cli_run_resume_reuses_persisted_stages(tmp_path: Path, monkeypatch, make_repos) -> None:
+    repos = make_repos({"src/click/core.py": "class Command:\n    pass\n"})
+    repo = repos.clone
 
     out = tmp_path / "run"
     (out / "profile").mkdir(parents=True)
@@ -65,7 +64,7 @@ def test_cli_run_resume_reuses_persisted_stages(tmp_path: Path, monkeypatch) -> 
     )
 
     monkeypatch.setenv("MODEL_NAME", "test-model")
-    rc = main(["run", "--repo", str(repo), "--commit", "a" * 40, "--n", "1", "--out", str(out), "--resume"])
+    rc = main(["run", "--repo", str(repo), "--commit", repos.base_commit, "--n", "1", "--out", str(out), "--resume"])
     assert rc == 0
     summary = json.loads((out / "run_summary.json").read_text())
     assert summary["validated"] == ["new-opt"]
