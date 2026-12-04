@@ -66,7 +66,9 @@ export MODEL_NAME="qwen2.5-coder:14b"
 ```
 
 ### 3. Run the Factory
+Clone click with its normal `origin` remote. The novelty check fetches `origin/main` from it on every run.
 ```bash
+git clone https://github.com/pallets/click repos/click
 factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --seed 42 --out runs/latest
 ```
 
@@ -74,6 +76,10 @@ factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1
 ```bash
 harbor run -p <task_dir> -a nop -k 1 -o runs/val_nop --no-delete -y      # Expected: 0.0 (feature tests fail, regressions pass)
 harbor run -p <task_dir> -a oracle -k 1 -o runs/val_oracle --no-delete -y # Expected: 1.0 (all feature + regression tests pass)
+```
+Or run every gate (G1–G6) at once. This needs a judge model for G4 (see the table below); add `--skip-llm-judge` if you don't have one:
+```bash
+factory validate --task <task_dir> --out runs/val/<task> --with-mutation --with-flakiness
 ```
 
 ### 5. Reproduce a Run Without an API Key (Record / Replay)
@@ -83,6 +89,21 @@ factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1
   --replay runs/latest/llm_cache
 ```
 Replay uses the model name and seed recorded in the cache's `manifest.json`. If the run asks for anything not in the cache (different commit, code version or prompts), it stops with exit code `2` instead of calling a model. Profiling and Harbor/Docker validation still run for real. Use `--llm-cache <dir>` to record elsewhere, or `--no-llm-cache` to disable recording.
+
+### 6. What Each Command Needs (Network and Keys)
+Checks that can't run make the command **fail**, not pass silently. Use this table to choose what to provide, or which flag to use instead:
+
+| Command | Internet | Model endpoint | Fails with no access | Opt-out |
+|---|---|---|---|---|
+| `harbor run -a nop` / `-a oracle` | Yes: the task's Docker image fetches click from GitHub and installs from PyPI on first build | No | Docker build error | none |
+| `factory validate` | Yes: same Docker build | Yes, for the G4 judge: `JUDGE_*`, otherwise `OPENAI_*` / `MODEL_NAME`, otherwise local Ollama at `localhost:11434` | G4 fails for every task (`fail_closed: LLM judge did not return a verdict`) | `--skip-llm-judge` (G4 = structural check only, recorded as `llm_judged: false`) |
+| `factory run` | Yes: Docker, plus `git fetch origin main` for the novelty check | Yes (`OPENAI_*`, `MODEL_NAME`, or local Ollama) | No upstream: exit `1` ("Novelty check unavailable"), before any model call | `--no-fetch` uses the local `origin/main`, which must already exist in the clone |
+| `factory run --replay <cache>` | Yes: Docker and the novelty fetch | **No** | exit `2` on a cache miss | `--no-fetch` as above |
+
+Notes:
+- `--no-fetch` doesn't skip novelty. It checks against whatever `origin/main` the clone already has. A clone that doesn't link back to GitHub (no `origin/main`, e.g. a tarball or `git clone --single-branch` of a tag) can't use it, so clone as in step 3.
+- On replay, upstream may have moved since the run was recorded. If a newly merged upstream feature now matches a proposal, that proposal is rejected. To compare against the same upstream as the recording, check `upstream_sha` in the recorded run's `novelty_corpus.json`, then run with `--no-fetch` against a clone whose `origin/main` is at that SHA.
+- With no key at all, judges can still check the packages with the two `harbor run` commands in step 4 (Docker and internet only).
 
 ---
 
