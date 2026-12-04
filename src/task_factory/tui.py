@@ -384,7 +384,8 @@ def load_run_snapshot(run_dir: Path) -> RunSnapshot:
         )
 
     cache_manifest = _read_json_safe(run_dir / "llm_cache" / "manifest.json")
-    cache_info = summary.get("llm_cache") if isinstance(summary.get("llm_cache"), dict) else {}
+    raw_cache_info = summary.get("llm_cache")
+    cache_info: dict[str, Any] = raw_cache_info if isinstance(raw_cache_info, dict) else {}
     cache_mode: str | None = (
         str(cache_info["mode"])
         if "mode" in cache_info
