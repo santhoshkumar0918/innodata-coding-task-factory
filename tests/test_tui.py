@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 from pathlib import Path
 
 from rich.console import Console
@@ -15,6 +16,7 @@ from task_factory.tui import (
     INSPECTOR_TABS,
     KeyReader,
     _apply_key,
+    _display_path,
     _make_console,
     build_dashboard,
     extract_patch_from_solve_sh,
@@ -296,3 +298,26 @@ def test_make_console_replaces_glyphs_on_legacy_codepage_tty(tmp_path: Path) -> 
     assert stream.errors == "replace"
     stream.write("⚡ ok\n")  # must not raise
     stream.close()
+
+
+def test_display_path_relative_inside_cwd_and_shortened_outside(tmp_path: Path) -> None:
+    inside = tmp_path / "runs" / "latest"
+    inside.mkdir(parents=True)
+    assert _display_path(inside, cwd=tmp_path) == str(Path("runs", "latest"))
+    outside = Path("/very/long/temp/root/scratchpad/tui_demo")
+    assert _display_path(outside, cwd=tmp_path) == str(Path("…", "scratchpad", "tui_demo"))
+
+
+def test_dashboard_labels_are_readable_and_clock_is_not_truncated(tmp_path: Path) -> None:
+    run_dir = _seed_rich_run(tmp_path / "a" / "deeply" / "nested" / "run" / "directory" / "that" / "is" / "long")
+    snap = load_run_snapshot(run_dir)
+    buf = io.StringIO()
+    console = Console(file=buf, width=150, height=60, force_terminal=False, color_system=None)
+    render_once(run_dir, console=console)
+    text = buf.getvalue()
+    assert "regression tests" in text and "modules /" in text and "symbols" in text
+    assert "p2p" not in text
+    assert f"{len(snap.validated_slugs)}/{len(snap.tasks)} pass" in text
+    assert f"target ({len(snap.tasks)} built)" in text
+    footer = [line for line in text.splitlines() if "out:" in line][0]
+    assert re.search(r"\d\d:\d\d:\d\d", footer), footer

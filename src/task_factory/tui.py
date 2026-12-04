@@ -229,12 +229,22 @@ def _build_stages(
     s7 = "done" if has_summary else ("active" if s6 == "done" else "pending")
 
     return [
-        StageState(1, "Profile", s1, f"{p2p_count:,}" if p2p_count else ""),
-        StageState(2, "Map", s2, f"{map_modules}m/{map_symbols}s" if map_modules else ""),
+        StageState(1, "Profile", s1, f"{p2p_count:,} tests" if p2p_count else ""),
+        StageState(2, "Map", s2, f"{map_modules} mod/{map_symbols} sym" if map_modules else ""),
         StageState(3, "Propose", s3, f"{proposed_count}" if proposed_count else ""),
-        StageState(4, "Guards", s4, f"{selected_count}/{rejected_count}" if (selected_count or rejected_count) else ""),
+        StageState(
+            4,
+            "Guards",
+            s4,
+            f"{selected_count} kept/{rejected_count} rej" if (selected_count or rejected_count) else "",
+        ),
         StageState(5, "Author", s5, f"{sum(1 for t in tasks if t.has_solution)}/{len(tasks)}" if tasks else ""),
-        StageState(6, "Validate", s6, f"{validated_count}/{requested or len(tasks)}" if (has_evidence or has_summary) else ""),
+        StageState(
+            6,
+            "Validate",
+            s6,
+            f"{validated_count}/{len(tasks)} pass" if tasks and (has_evidence or has_summary) else "",
+        ),
         StageState(7, "Report", s7, "ready" if has_summary else ""),
     ]
 
@@ -570,6 +580,9 @@ def _render_header(snap: RunSnapshot, live_mode: bool, spinner_idx: int, *, comp
     buckets_line.append("Valid ", style="dim")
     buckets_line.append(f"[{prog_bar}] ", style="bright_green" if val_count >= req_count else "bright_cyan")
     buckets_line.append(f"{val_count}/{snap.requested}", style="bold white")
+    buckets_line.append(" target", style="dim")
+    if snap.tasks and len(snap.tasks) != snap.requested:
+        buckets_line.append(f" ({len(snap.tasks)} built)", style="dim")
     buckets_line.append("  │  ", style="dim")
 
     by_bucket = {t.bucket: t for t in snap.tasks}
@@ -688,13 +701,22 @@ def _render_tasks_panel(snap: RunSnapshot, selected_index: int, *, compact: bool
 
     funnel = Text()
     funnel.append("Funnel ", style="bold dim")
-    funnel.append(f"{snap.p2p_count:,} p2p", style="white")
-    funnel.append(" → ", style="dim")
-    funnel.append(f"{snap.map_modules}m/{snap.map_symbols}s", style="white")
-    funnel.append(" → ", style="dim")
-    funnel.append(f"{snap.proposed_count} prop", style="white")
-    funnel.append(" → ", style="dim")
-    funnel.append(f"{len(snap.rejected)} rej", style="yellow" if snap.rejected else "dim")
+    if compact:
+        funnel.append(f"{snap.p2p_count:,} tests", style="white")
+        funnel.append(" → ", style="dim")
+        funnel.append(f"{snap.map_modules} mod/{snap.map_symbols} sym", style="white")
+        funnel.append(" → ", style="dim")
+        funnel.append(f"{snap.proposed_count} prop", style="white")
+        funnel.append(" → ", style="dim")
+        funnel.append(f"{len(snap.rejected)} rej", style="yellow" if snap.rejected else "dim")
+    else:
+        funnel.append(f"{snap.p2p_count:,} regression tests", style="white")
+        funnel.append(" → ", style="dim")
+        funnel.append(f"{snap.map_modules} modules / {snap.map_symbols} symbols", style="white")
+        funnel.append(" → ", style="dim")
+        funnel.append(f"{snap.proposed_count} proposed", style="white")
+        funnel.append(" → ", style="dim")
+        funnel.append(f"{len(snap.rejected)} rejected", style="yellow" if snap.rejected else "dim")
     funnel.append(" → ", style="dim")
     funnel.append(f"{len(snap.tasks)} tasks", style="bright_cyan")
     if snap.upstream_sha and not compact:
@@ -840,14 +862,27 @@ def _render_inspector_panel(
     )
 
 
+def _display_path(path: Path, cwd: Path | None = None) -> str:
+    """Short form of `path`: relative to the working dir when inside it, else `…/<parent>/<name>`."""
+    base = cwd if cwd is not None else Path.cwd()
+    try:
+        return str(path.resolve().relative_to(base.resolve())) or "."
+    except (ValueError, OSError):
+        pass
+    parts = path.parts
+    if len(parts) <= 3:
+        return str(path)
+    return str(Path("…", *parts[-2:]))
+
+
 def _render_footer(snap: RunSnapshot, interactive: bool) -> Panel:
     now_str = datetime.now().strftime("%H:%M:%S")
     left = Text(no_wrap=True, overflow="ellipsis")
     left.append("out: ", style="dim")
-    left.append(str(snap.run_dir), style="white")
-    left.append(f"  │  {now_str}", style="dim")
+    left.append(_display_path(snap.run_dir), style="white")
 
     right = Text(no_wrap=True)
+    right.append(f"{now_str}  │  ", style="dim")
     if interactive:
         right.append("[↑/↓ j/k]", style="bold cyan")
         right.append(" Task  ", style="dim")
