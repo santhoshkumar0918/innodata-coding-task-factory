@@ -19,7 +19,8 @@ from task_factory.gates.hygiene import check_hygiene
 from task_factory.gates.mutation import run_mutation_gate
 from task_factory.harbor.package import HarborTaskSpec, render_solve_sh, write_harbor_package
 from task_factory.harness.runner import validate_task_package
-from task_factory.llm.client import LLMCallRecord, LLMConfig, OpenAIChatBackend
+from task_factory.llm.cache import CachingBackend, ReplayMiss, replay_config
+from task_factory.llm.client import ChatBackend, LLMCallRecord, LLMConfig, OpenAIChatBackend
 from task_factory.map.mapper import map_python_package
 from task_factory.profile.profiler import profile_repository
 from task_factory.propose.guards import check_novelty, select_diverse_proposals
@@ -52,6 +53,19 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--harbor-bin", default="harbor", help="Harbor executable.")
     run_parser.add_argument("--skip-profile", action="store_true", help="Reuse existing profile/pass_to_pass.json.")
     run_parser.add_argument("--resume", action="store_true", help="Reuse persisted stage outputs in --out when available.")
+    cache_group = run_parser.add_mutually_exclusive_group()
+    cache_group.add_argument(
+        "--llm-cache",
+        default=None,
+        help="Directory to record LLM responses in (default: <out>/llm_cache). Cached responses are reused.",
+    )
+    cache_group.add_argument(
+        "--replay",
+        default=None,
+        metavar="CACHE_DIR",
+        help="Serve every LLM call from a recorded cache: no API key or network; aborts if a call is not cached.",
+    )
+    cache_group.add_argument("--no-llm-cache", action="store_true", help="Call the model directly without recording.")
 
     val_parser = subparsers.add_parser(
         "validate",
@@ -73,11 +87,35 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _make_llm(args: argparse.Namespace, out_dir: Path) -> tuple[LLMConfig, ChatBackend, CachingBackend | None]:
+    """Model config + backend for `factory run`: replay, record (default), or direct."""
+    if args.replay:
+        cache_dir = Path(args.replay)
+        cfg = replay_config(cache_dir)
+        cache = CachingBackend(cache_dir=cache_dir, config=cfg, mode="replay")
+        print(f"[LLM] Replaying {cfg.model} responses from {cache_dir} (no model calls)", flush=True)
+        return cfg, cache, cache
+    cfg = LLMConfig.from_env(seed=args.seed)
+    direct = OpenAIChatBackend(cfg)
+    if args.no_llm_cache:
+        return cfg, direct, None
+    cache_dir = Path(args.llm_cache) if args.llm_cache else out_dir / "llm_cache"
+    cache = CachingBackend(cache_dir=cache_dir, config=cfg, mode="record", inner=direct)
+    return cfg, cache, cache
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     load_dotenv()
     parser = build_parser()
     args = parser.parse_args(argv)
+    try:
+        return _dispatch(args)
+    except ReplayMiss as exc:
+        print(f"Replay aborted: {exc}", file=sys.stderr)
+        return 2
 
+
+def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "run":
         repo_path = Path(args.repo)
         out_dir = Path(args.out)
@@ -107,8 +145,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         repo_map = map_python_package(pkg_dir, out_path=out_dir / "repo_map.json")
 
         # Stage 3 & 4: Propose + Novelty & Variation Guards
-        llm_cfg = LLMConfig.from_env(seed=args.seed)
-        backend = OpenAIChatBackend(llm_cfg)
+        llm_cfg, backend, llm_cache = _make_llm(args, out_dir)
         llm_records: list[LLMCallRecord] = []
 
         proposals_path = out_dir / "proposals.json"
@@ -190,6 +227,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         config=llm_cfg,
                         on_record=llm_records.append,
                     )
+                except ReplayMiss:
+                    raise
                 except Exception as exc:
                     print(f"[Stage 5] Authoring failed for {prop.task_slug}: {exc}", flush=True)
                     author_failures.append({"task_slug": prop.task_slug, "reason": str(exc)})
@@ -249,6 +288,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         out_dir=out_dir / "validation" / prop.task_slug,
                         harbor_bin=args.harbor_bin,
                     )
+                except ReplayMiss:
+                    raise
                 except Exception as exc:
                     print(f"[Stage 6] Patch retry {retry_idx} failed for {prop.task_slug}: {exc}", flush=True)
                     break
@@ -293,6 +334,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             "author_failures": author_failures,
             "validated": validated_tasks,
             "llm_calls": [asdict(r) for r in llm_records],
+            "llm_cache": (
+                None
+                if llm_cache is None
+                else {
+                    "mode": llm_cache.mode,
+                    "dir": str(llm_cache.cache_dir),
+                    "hits": llm_cache.hits,
+                    "misses": llm_cache.misses,
+                }
+            ),
         }
         (out_dir / "run_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
         write_evidence_report(out_dir)
