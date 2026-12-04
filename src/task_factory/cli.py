@@ -17,6 +17,7 @@ from task_factory.gates.alignment import check_spec_alignment
 from task_factory.gates.flakiness import check_flakiness
 from task_factory.gates.hygiene import check_hygiene
 from task_factory.gates.mutation import run_mutation_gate
+from task_factory.gates.solvability import check_alternative_solution_gate, check_solvability_gate
 from task_factory.harbor.package import HarborTaskSpec, render_solve_sh, write_harbor_package
 from task_factory.harness.runner import validate_task_package
 from task_factory.llm.cache import CachingBackend, ReplayMiss, replay_config
@@ -117,6 +118,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-behavioral-novelty",
         action="store_true",
         help="Skip G7 behavioral check against upstream main and latest release tag.",
+    )
+    val_parser.add_argument("--with-solvability", action="store_true", help="Run G8b independent solver K-attempt gate.")
+    val_parser.add_argument("--solvability-k", type=int, default=3, help="Number of solver attempts for G8b (default: 3).")
+    val_parser.add_argument(
+        "--strict-solvability",
+        action="store_true",
+        help="Fail G8b if task is flagged unsolvable (0/K) or trivial (K/K tiny diff).",
+    )
+    val_parser.add_argument(
+        "--with-alt-solution",
+        action="store_true",
+        help="Run G8c alternative-solution gate to detect over-specified tests.",
+    )
+    val_parser.add_argument(
+        "--strict-alt-solution",
+        action="store_true",
+        help="Fail G8c if the alternative spec-only implementation fails hidden tests.",
     )
 
     rep_parser = subparsers.add_parser(
@@ -526,6 +544,21 @@ def _dispatch(args: argparse.Namespace) -> int:
                     task_dir=task_dir,
                     out_dir=out_dir / "flakiness",
                     harbor_bin=args.harbor_bin,
+                )
+            )
+        if args.with_solvability:
+            gates.append(
+                check_solvability_gate(
+                    task_dir=task_dir,
+                    k=args.solvability_k,
+                    strict=args.strict_solvability,
+                )
+            )
+        if args.with_alt_solution:
+            gates.append(
+                check_alternative_solution_gate(
+                    task_dir=task_dir,
+                    strict=args.strict_alt_solution,
                 )
             )
 
