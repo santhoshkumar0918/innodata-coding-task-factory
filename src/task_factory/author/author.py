@@ -362,7 +362,8 @@ def author_task_spec_first(
         config=config,
         system=(
             "Write a clear, self-contained feature specification (instruction.md) for /app. "
-            "Include numbered requirements (1., 2., ...), exact public API names matching existing signatures, and error cases. "
+            "Include numbered requirements (1., 2., ...), exact public API names matching existing signatures, "
+            "defaults, exact exception/error types, and exact output/help formatting rules if any output text is required. "
             "Do NOT include implementation code or test names. "
             'Return ONLY JSON with exact top-level key "instruction_md" (string).'
         ),

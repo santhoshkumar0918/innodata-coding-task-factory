@@ -12,8 +12,9 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from task_factory.author.author import FileEdit, ReferenceEditsOutput
+from task_factory.author.author import FileEdit, ReferenceEditsOutput, _extract_relevant_context
 from task_factory.llm.client import ChatBackend, LLMConfig, OpenAIChatBackend, generate_structured, model_family
+from task_factory.propose.proposer import FeatureProposal
 from task_factory.report.evidence import GateRecord
 
 SOLVABILITY_PROMPT_VERSION = "g8b-solve-v1"
@@ -96,7 +97,7 @@ def _load_repo_context_from_image(
             "-c",
             "import json, sys; from pathlib import Path; "
             "out = {}; "
-            "[out.__setitem__(p, (Path('/app') / p).read_text(encoding='utf-8', errors='ignore')[:18000]) "
+            "[out.__setitem__(p, (Path('/app') / p).read_text(encoding='utf-8', errors='ignore')) "
             "for p in json.loads(sys.argv[1]) if (Path('/app') / p).exists()]; "
             "print(json.dumps(out))",
             json.dumps(chosen),
@@ -279,8 +280,27 @@ print("DOCKER_SOLV_OUT=" + json.dumps({
     )
 
 
-def _format_source_context(source_map: dict[str, str]) -> str:
-    return "\n\n".join(f"=== {path} ===\n{text}" for path, text in source_map.items())
+def _format_source_context(source_map: dict[str, str], instruction_md: str = "") -> str:
+    if not instruction_md:
+        return "\n\n".join(f"=== {path} ===\n{text[:24000]}" for path, text in source_map.items())
+    # Extract symbol hints and requirements from instruction.md for AST-targeted slicing.
+    syms = list(dict.fromkeys(re.findall(r"`([A-Za-z_][A-Za-z0-9_.]*)`", instruction_md)))[:8] or ["Command"]
+    reqs = [ln.strip() for ln in instruction_md.splitlines() if ln.strip()[:2].isdigit()][:6]
+    while len(reqs) < 2:
+        reqs.append(instruction_md.strip()[:120] or "Implement specified behavior")
+    dummy_prop = FeatureProposal(
+        task_slug="solver-target",
+        title="Solver Context",
+        bucket="new_rule",
+        summary=instruction_md[:400] or "Feature implementation",
+        target_files=list(source_map.keys()),
+        new_symbols=syms,
+        requirements=reqs,
+    )
+    return "\n\n".join(
+        _extract_relevant_context(path, text, dummy_prop, max_chars=24000, extra_query=instruction_md)
+        for path, text in source_map.items()
+    )
 
 
 def check_solvability_gate(
@@ -320,12 +340,13 @@ def check_solvability_gate(
     if not source_map:
         return GateRecord(gate="G8b_solvability", passed=False, detail="Could not load repository source files")
 
-    context_blob = _format_source_context(source_map)
+    context_blob = _format_source_context(source_map, instruction_md=instruction_md)
     attempts: list[dict[str, object]] = []
     passed_count = 0
     passing_diff_lines: list[int] = []
 
     for attempt_idx in range(1, k + 1):
+        print(f"[G8b] Attempt {attempt_idx}/{k} via {solver_cfg.model}...", flush=True)
         attempt_cfg = replace(
             solver_cfg,
             temperature=max(solver_cfg.temperature, 0.3),
@@ -440,6 +461,7 @@ def check_alternative_solution_gate(
     if not source_map:
         return GateRecord(gate="G8c_alt_solution", passed=False, detail="Could not load repository source files")
 
+    print(f"[G8c] Testing alternative spec-only implementation via {solver_cfg.model}...", flush=True)
     try:
         alt_out = generate_structured(
             backend=solver_backend,
@@ -454,7 +476,7 @@ def check_alternative_solution_gate(
             user=(
                 f"Specification:\n{instruction_md}\n\n"
                 f"Allowed target files: {', '.join(source_map.keys())}\n"
-                f"Source context:\n{_format_source_context(source_map)}"
+                f"Source context:\n{_format_source_context(source_map, instruction_md=instruction_md)}"
             ),
             schema=AltSolutionEditsOutput,
             prompt_version=ALT_SOLUTION_PROMPT_VERSION,
