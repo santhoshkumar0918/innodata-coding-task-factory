@@ -26,6 +26,7 @@ from task_factory.profile.profiler import profile_repository
 from task_factory.propose.guards import (
     NoveltyUnavailable,
     build_novelty_corpus,
+    check_behavioral_novelty,
     check_novelty,
     select_diverse_proposals,
 )
@@ -106,6 +107,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--strict-judge",
         action="store_true",
         help="Fail G4 if the judge model shares the same model family as the authoring model.",
+    )
+    val_parser.add_argument(
+        "--repo",
+        default=None,
+        help="Local git repository for G7 behavioral novelty check (auto-detected from repos/ if omitted).",
+    )
+    val_parser.add_argument(
+        "--skip-behavioral-novelty",
+        action="store_true",
+        help="Skip G7 behavioral check against upstream main and latest release tag.",
     )
 
     rep_parser = subparsers.add_parser(
@@ -374,32 +385,41 @@ def _dispatch(args: argparse.Namespace) -> int:
                 except Exception as exc:
                     print(f"[Stage 6] Patch retry {retry_idx} failed for {prop.task_slug}: {exc}", flush=True)
                     break
+            stage6_gates = [
+                GateRecord(
+                    gate="G1_nop",
+                    passed=nop_res.valid,
+                    detail=nop_res.failure_detail or f"reward={nop_res.reward}",
+                    metrics={
+                        "reward": nop_res.reward,
+                        "p2p_exit": nop_res.p2p_exit,
+                        "failure_classification": nop_res.failure_classification,
+                        "failure_reasons": nop_res.failure_reasons,
+                    },
+                ),
+                GateRecord(
+                    gate="G2_oracle",
+                    passed=oracle_res.valid,
+                    detail=oracle_res.failure_detail or f"reward={oracle_res.reward}",
+                    metrics={"reward": oracle_res.reward, "p2p_exit": oracle_res.p2p_exit},
+                ),
+            ]
             is_valid = nop_res.valid and oracle_res.valid
+            if is_valid:
+                beh_gate = check_behavioral_novelty(
+                    task_dir=task_dir,
+                    repo_path=repo_path,
+                    upstream_ref=args.upstream_ref,
+                )
+                stage6_gates.append(beh_gate)
+                is_valid = is_valid and beh_gate.passed
             print(f"[Stage 6] {prop.task_slug}: valid={is_valid} nop={nop_res.reward} oracle={oracle_res.reward}", flush=True)
             write_task_evidence(
                 TaskEvidence(
                     task_name=prop.task_slug,
                     base_commit=args.commit,
                     valid=is_valid,
-                    gates=[
-                        GateRecord(
-                            gate="G1_nop",
-                            passed=nop_res.valid,
-                            detail=nop_res.failure_detail or f"reward={nop_res.reward}",
-                            metrics={
-                                "reward": nop_res.reward,
-                                "p2p_exit": nop_res.p2p_exit,
-                                "failure_classification": nop_res.failure_classification,
-                                "failure_reasons": nop_res.failure_reasons,
-                            },
-                        ),
-                        GateRecord(
-                            gate="G2_oracle",
-                            passed=oracle_res.valid,
-                            detail=oracle_res.failure_detail or f"reward={oracle_res.reward}",
-                            metrics={"reward": oracle_res.reward, "p2p_exit": oracle_res.p2p_exit},
-                        ),
-                    ],
+                    gates=stage6_gates,
                 ),
                 out_dir / "evidence" / f"{prop.task_slug}.json",
             )
@@ -491,6 +511,13 @@ def _dispatch(args: argparse.Namespace) -> int:
             ),
             check_hygiene(task_dir),
         ]
+        if not args.skip_behavioral_novelty:
+            gates.append(
+                check_behavioral_novelty(
+                    task_dir=task_dir,
+                    repo_path=Path(args.repo) if args.repo else None,
+                )
+            )
         if args.with_mutation:
             gates.append(run_mutation_gate(task_dir=task_dir))
         if args.with_flakiness:

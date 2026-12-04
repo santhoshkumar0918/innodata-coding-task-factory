@@ -1,13 +1,18 @@
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from task_factory.cli import main
+from task_factory.harbor.package import HarborTaskSpec, write_harbor_package
+from task_factory.propose import guards
 from task_factory.propose.guards import (
     NoveltyUnavailable,
     build_novelty_corpus,
+    check_behavioral_novelty,
     check_novelty,
+    resolve_upstream_behavioral_refs,
     select_diverse_proposals,
     symbol_search_terms,
 )
@@ -183,3 +188,75 @@ def test_cli_run_writes_novelty_corpus_metadata(make_repos, tmp_path: Path, monk
     assert meta["upstream_ref"] == "origin/main"
     assert meta["base_commit"] == repos.base_commit
     assert meta["upstream_sha"] == repos.base_commit
+
+
+def test_behavioral_novelty_refs_and_rejection(make_repos, tmp_path: Path, monkeypatch) -> None:
+    repos = make_repos({"src/click/core.py": "class Command:\n    pass\n"})
+    subprocess.run(["git", "-C", str(repos.clone), "tag", "8.5.1"], check=True, capture_output=True)
+    refs = resolve_upstream_behavioral_refs(repos.clone)
+    labels = [r[0] for r in refs]
+    assert "origin/main" in labels and "release:8.5.1" in labels
+
+    tdir = write_harbor_package(
+        HarborTaskSpec(
+            name="innodata/beh-test",
+            description="Sample",
+            instruction_md="# Req\n1. Add feature.\n",
+            base_commit=repos.base_commit,
+            repository="https://github.com/pallets/click",
+            license_spdx="BSD-3-Clause",
+            patch_diff="diff --git a/a.py b/a.py\n",
+            feature_test_code="def test_x():\n    assert True\n",
+            fail_to_pass=["test_feature.py::test_x"],
+            pass_to_pass=[],
+        ),
+        tmp_path / "task",
+    )
+
+    def _fake_docker_run_pass(cmd, **kwargs):
+        if cmd[:2] == ["docker", "build"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        payload = [
+            {
+                "label": "origin/main",
+                "sha": repos.base_commit,
+                "exit_code": 0,
+                "junit_xml": '<testsuite tests="2" failures="0" errors="0" skipped="0"></testsuite>',
+            },
+            {
+                "label": "release:8.5.1",
+                "sha": repos.base_commit,
+                "exit_code": 1,
+                "junit_xml": '<testsuite tests="2" failures="2" errors="0" skipped="0"></testsuite>',
+            },
+        ]
+        return subprocess.CompletedProcess(cmd, 0, stdout="BEH_RESULTS=" + json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(guards.subprocess, "run", _fake_docker_run_pass)
+    rejected = check_behavioral_novelty(task_dir=tdir, repo_path=repos.clone)
+    assert rejected.passed is False
+    assert "origin/main" in rejected.detail
+
+    def _fake_docker_run_fail(cmd, **kwargs):
+        if cmd[:2] == ["docker", "build"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        payload = [
+            {
+                "label": "origin/main",
+                "sha": repos.base_commit,
+                "exit_code": 1,
+                "junit_xml": '<testsuite tests="2" failures="2" errors="0" skipped="0"></testsuite>',
+            },
+            {
+                "label": "release:8.5.1",
+                "sha": repos.base_commit,
+                "exit_code": 1,
+                "junit_xml": '<testsuite tests="2" failures="2" errors="0" skipped="0"></testsuite>',
+            },
+        ]
+        return subprocess.CompletedProcess(cmd, 0, stdout="BEH_RESULTS=" + json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(guards.subprocess, "run", _fake_docker_run_fail)
+    accepted = check_behavioral_novelty(task_dir=tdir, repo_path=repos.clone)
+    assert accepted.passed is True
+    assert accepted.metrics["already_present_on"] == []
