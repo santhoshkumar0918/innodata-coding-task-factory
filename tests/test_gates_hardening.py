@@ -54,6 +54,13 @@ def test_g6_hygiene_passes_clean_and_catches_leaks(tmp_path: Path) -> None:
     assert res_df.passed is False
     assert "forbidden directory" in res_df.detail
 
+    # Fix Dockerfile, inject network API call in test_feature.py
+    (tdir / "environment" / "Dockerfile").write_text("FROM python:3.13\n")
+    (tdir / "tests" / "test_feature.py").write_text("import requests\ndef test_new_flag():\n    requests.get('http://example.com')\n")
+    res_net = check_hygiene(tdir)
+    assert res_net.passed is False
+    assert "network" in res_net.detail
+
 
 def test_g5_flakiness_consistent_and_inconsistent(tmp_path: Path) -> None:
     def _consistent_runner(*, task_dir, agent, output_dir, harbor_bin="harbor"):

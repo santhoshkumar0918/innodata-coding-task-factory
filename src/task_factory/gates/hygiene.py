@@ -9,6 +9,11 @@ from pathlib import Path
 
 from task_factory.report.evidence import GateRecord
 
+_NETWORK_USAGE_RE = re.compile(
+    r"\b(?:urllib\.request|urlopen|requests\.(?:get|post|put|delete|Session)|"
+    r"httpx\.|aiohttp\.|http\.client|socket\.create_connection|socket\.socket)\b"
+)
+
 
 def _extract_test_names(test_path: Path) -> list[str]:
     if not test_path.exists():
@@ -69,6 +74,11 @@ def check_hygiene(task_dir: Path) -> GateRecord:
     for tname in _extract_test_names(task_dir / "tests" / "test_feature.py"):
         if re.search(rf"\b{re.escape(tname)}\b", instruction):
             issues.append(f"instruction.md leaks test function name: {tname}")
+
+    test_code = (task_dir / "tests" / "test_feature.py").read_text(encoding="utf-8")
+    net_match = _NETWORK_USAGE_RE.search(test_code)
+    if net_match:
+        issues.append(f"tests/test_feature.py uses forbidden network API: {net_match.group(0)}")
 
     for code_line in _extract_added_code_lines(task_dir / "solution" / "solve.sh"):
         if code_line in instruction:
