@@ -74,6 +74,14 @@ harbor run -p <task_dir> -a nop -k 1 -o runs/val_nop --no-delete -y      # Expec
 harbor run -p <task_dir> -a oracle -k 1 -o runs/val_oracle --no-delete -y # Expected: 1.0 (all feature + regression tests pass)
 ```
 
+### 5. Reproduce a Run Without an API Key (Record / Replay)
+Every `factory run` records each model response in `<out>/llm_cache/` (prompts and responses only; no keys or endpoints). Replaying that cache regenerates the same tasks with no model calls:
+```bash
+factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --out runs/replay \
+  --replay runs/latest/llm_cache
+```
+Replay uses the model name and seed recorded in the cache's `manifest.json`. If the run asks for anything not in the cache (different commit, code version or prompts), it stops with exit code `2` instead of calling a model. Profiling and Harbor/Docker validation still run for real. Use `--llm-cache <dir>` to record elsewhere, or `--no-llm-cache` to disable recording.
+
 ---
 
 ## Generated Task Package Structure (Harbor `0.25.x`)
