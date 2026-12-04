@@ -105,6 +105,14 @@ Notes:
 - On replay, upstream may have moved since the run was recorded. If a newly merged upstream feature now matches a proposal, that proposal is rejected. To compare against the same upstream as the recording, check `upstream_sha` in the recorded run's `novelty_corpus.json`, then run with `--no-fetch` against a clone whose `origin/main` is at that SHA.
 - With no key at all, judges can still check the packages with the two `harbor run` commands in step 4 (Docker and internet only).
 
+### 7. Inspect or Live-Watch Runs with the Rich TUI
+Render the pipeline funnel, 5-bucket gate scorecard (`G1`–`G8`), `instruction.md`, `solve.sh` diff, feature tests, and rejected candidates in an interactive terminal UI (offline, read-only, zero impact on headless runs):
+```bash
+factory tui --out runs/latest                # Interactive live watcher (keys: j/k task, 1-4/Tab view, r refresh, q quit)
+factory tui --out runs/latest --once         # Non-interactive single snapshot
+factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --out runs/latest --tui
+```
+
 ---
 
 ## Generated Task Package Structure (Harbor `0.25.x`)
