@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 import tomllib
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Sequence
 
@@ -62,6 +62,11 @@ def build_parser() -> argparse.ArgumentParser:
     val_parser.add_argument("--harbor-bin", default="harbor", help="Path to harbor executable.")
     val_parser.add_argument("--with-mutation", action="store_true", help="Run G3 diff-scoped Docker mutation gate.")
     val_parser.add_argument("--with-flakiness", action="store_true", help="Run G5 3x nop/oracle repeatability gate.")
+    val_parser.add_argument(
+        "--skip-llm-judge",
+        action="store_true",
+        help="Run G4 as a structural check only (no LLM judge). The evidence records llm_judged=false.",
+    )
 
     rep_parser = subparsers.add_parser(
         "report",
@@ -71,6 +76,26 @@ def build_parser() -> argparse.ArgumentParser:
     rep_parser.add_argument("--dest", default=None, help="Optional destination Markdown path (defaults to <out>/REPORT.md).")
 
     return parser
+
+
+def _run_alignment_gate(task_dir: Path, *, skip_llm_judge: bool) -> GateRecord:
+    """G4 with the LLM judge (default) or structural-only when explicitly skipped."""
+    if skip_llm_judge:
+        return check_spec_alignment(task_dir=task_dir)
+    judge_cfg = LLMConfig.judge_from_env()
+    author_model = LLMConfig.from_env().model
+    if judge_cfg.model == author_model:
+        print(
+            f"[G4] Warning: judge model {judge_cfg.model!r} is the same as the authoring model; "
+            "set JUDGE_MODEL (and JUDGE_BASE_URL/JUDGE_API_KEY) to a different model family for an independent check.",
+            file=sys.stderr,
+        )
+    print(f"[G4] Judging spec/test alignment with {judge_cfg.model}...", flush=True)
+    record = check_spec_alignment(task_dir=task_dir, backend=OpenAIChatBackend(judge_cfg), config=judge_cfg)
+    return replace(
+        record,
+        metrics={**record.metrics, "judge_independent_of_author": judge_cfg.model != author_model},
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -339,7 +364,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "f2p_total": oracle_res.f2p_total,
                 },
             ),
-            check_spec_alignment(task_dir=task_dir),
+            _run_alignment_gate(task_dir, skip_llm_judge=args.skip_llm_judge),
             check_hygiene(task_dir),
         ]
         if args.with_mutation:
