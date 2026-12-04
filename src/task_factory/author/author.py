@@ -141,7 +141,21 @@ def generate_diff_in_worktree(
             if not target.exists():
                 raise FileNotFoundError(f"Target file not found at base_commit: {edit.path}")
             content = target.read_text(encoding="utf-8")
-            updated = _apply_search_replace(content, edit.search, edit.replace, edit.path)
+            try:
+                updated = _apply_search_replace(content, edit.search, edit.replace, edit.path)
+            except ValueError as err:
+                first_line = next((ln.strip() for ln in edit.search.splitlines() if ln.strip()), "")
+                hint = ""
+                if first_line:
+                    token = first_line.split("(")[0].split(":")[0].strip()
+                    if len(token) >= 4:
+                        lines = content.splitlines()
+                        for i, ln in enumerate(lines):
+                            if token in ln:
+                                lo, hi = max(0, i - 1), min(len(lines), i + 6)
+                                hint = "\nActual lines in file:\n" + "\n".join(lines[lo:hi])
+                                break
+                raise ValueError(f"{err}{hint}") from None
             if rel.suffix == ".py":
                 try:
                     ast.parse(updated, filename=str(rel))
@@ -479,11 +493,16 @@ def regenerate_patch_from_feedback(
         resolved_files = ["src/click/core.py"]
 
     file_contexts: list[str] = []
+    per_file_budget = max(8000, 32000 // max(1, len(resolved_files)))
     for rel_path in resolved_files:
         text = (repo_path / rel_path).read_text(encoding="utf-8", errors="ignore")
         file_contexts.append(
             _extract_relevant_context(
-                rel_path, text, proposal, extra_query=instruction_md
+                rel_path,
+                text,
+                proposal,
+                max_chars=per_file_budget,
+                extra_query=f"{instruction_md}\n{failure_log[-2000:]}",
             )
         )
 
@@ -499,7 +518,7 @@ def regenerate_patch_from_feedback(
         f"Oracle test failures:\n{log_excerpt}\n\n"
         f"Allowed target files: {', '.join(resolved_files)}\n"
         f"Original unmodified Source context (your `search` MUST match these exact lines):\n"
-        + "\n\n".join(file_contexts)[:24000]
+        + "\n\n".join(file_contexts)
     )
     last_err: Exception | None = None
     for _ in range(3):

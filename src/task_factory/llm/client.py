@@ -85,7 +85,7 @@ class OpenAIChatBackend:
         return OpenAI(
             base_url=self.config.base_url,
             api_key=api_key,
-            timeout=60.0,
+            timeout=120.0,
             max_retries=0,
         )
 
