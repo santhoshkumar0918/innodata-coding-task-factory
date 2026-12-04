@@ -103,6 +103,8 @@ Each generated task is a self-contained folder:
   - `.agents/skills/` — workspace skills (`11` skills)
   - `.workflows/` — agentic workflow routing (`AGENTS.md`), live state (`ANCHOR.md`), subagents, and skills
   - `ARCHITECTURE.md` — full technical architecture and Mermaid diagrams
+  - `TECH_DOC.md` — submission technical documentation, models, and validation summary
+  - `DECISIONS.md` & `OPEN_QUESTIONS.md` — engineering decision log and open risks
 
 ---
 
