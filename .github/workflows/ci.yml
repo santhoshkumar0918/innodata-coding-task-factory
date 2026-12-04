@@ -14,13 +14,23 @@ concurrency:
 
 jobs:
   test:
-    name: lint, types, tests (py${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    name: lint, types, tests (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python-version: ["3.12", "3.13"]
+        include:
+          # The TUI has separate key-input code for Windows (msvcrt) and POSIX (termios).
+          - os: windows-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.12"
     steps:
       - uses: actions/checkout@v4
 
@@ -51,3 +61,10 @@ jobs:
 
       - name: CLI smoke test
         run: factory --help
+
+      - name: TUI snapshot smoke test
+        # Piped output uses the platform's default encoding (cp1252 on Windows runners),
+        # which is the case that used to crash on the TUI's Unicode glyphs.
+        run: |
+          mkdir -p "$RUNNER_TEMP/empty_run"
+          factory tui --out "$RUNNER_TEMP/empty_run" --once | tail -n 3
