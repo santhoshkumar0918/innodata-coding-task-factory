@@ -15,11 +15,13 @@ from task_factory.harbor.package import HarborTaskSpec, write_harbor_package
 from task_factory.tui import (
     INSPECTOR_TABS,
     KeyReader,
+    ViewState,
     _apply_key,
     _display_path,
     _make_console,
     build_dashboard,
     extract_patch_from_solve_sh,
+    failure_reason,
     load_run_snapshot,
     render_once,
 )
@@ -312,7 +314,7 @@ def test_dashboard_labels_are_readable_and_clock_is_not_truncated(tmp_path: Path
     run_dir = _seed_rich_run(tmp_path / "a" / "deeply" / "nested" / "run" / "directory" / "that" / "is" / "long")
     snap = load_run_snapshot(run_dir)
     buf = io.StringIO()
-    console = Console(file=buf, width=150, height=60, force_terminal=False, color_system=None)
+    console = Console(file=buf, width=170, height=60, force_terminal=False, color_system=None)
     render_once(run_dir, console=console)
     text = buf.getvalue()
     assert "regression tests" in text and "modules /" in text and "symbols" in text
@@ -321,3 +323,87 @@ def test_dashboard_labels_are_readable_and_clock_is_not_truncated(tmp_path: Path
     assert f"target ({len(snap.tasks)} built)" in text
     footer = [line for line in text.splitlines() if "out:" in line][0]
     assert re.search(r"\d\d:\d\d:\d\d", footer), footer
+
+
+def _render_text(renderable: object, *, width: int = 150, height: int = 40) -> str:
+    buf = io.StringIO()
+    Console(file=buf, width=width, height=height, force_terminal=False, color_system=None).print(renderable)
+    return buf.getvalue()
+
+
+def test_failure_reason_explains_failed_gate_in_plain_words(tmp_path: Path) -> None:
+    snap = load_run_snapshot(_seed_rich_run(tmp_path / "run"))
+    ok, bad = snap.tasks
+    assert failure_reason(ok) is None
+    assert failure_reason(bad) == "G2 oracle scored 0.50 (expected 1.0)"
+    text = _render_text(build_dashboard(snap, selected_index=1, stacked=True), width=170)
+    assert "└ G2 oracle scored 0.50 (expected 1.0)" in text
+    assert "INVALID" in text
+
+
+def test_header_shows_headline_kpis(tmp_path: Path) -> None:
+    snap = load_run_snapshot(_seed_rich_run(tmp_path / "run"))
+    text = _render_text(build_dashboard(snap, stacked=True), width=170)
+    for fragment in ("Tasks valid 1/2", "Buckets 2/5", "Mutation avg 87%", "Rejected 2 (G7 1 · G8 1)"):
+        assert fragment in text
+
+
+def test_empty_or_missing_run_dir_shows_getting_started(tmp_path: Path) -> None:
+    for run_dir in (tmp_path / "missing", tmp_path):
+        text = _render_text(build_dashboard(load_run_snapshot(run_dir), stacked=True), width=170)
+        assert "No factory run found" in text
+        assert "factory run --repo repos/click" in text
+    assert "folder does not exist" in _render_text(
+        build_dashboard(load_run_snapshot(tmp_path / "missing"), stacked=True), width=170
+    )
+    # While a pipeline is starting, the normal dashboard (with the log view) is shown instead.
+    live = build_dashboard(load_run_snapshot(tmp_path), active_tab="log", pipeline_running=True, logs=["[Stage 1] Profiling"])
+    assert "No factory run found" not in _render_text(live, width=170)
+
+
+def test_inspector_scrolls_long_content_with_position_indicator(tmp_path: Path) -> None:
+    run_dir = _seed_rich_run(tmp_path / "run")
+    solve = run_dir / "tasks" / "add-strict-option-conflict-rule" / "solution" / "solve.sh"
+    body = "\n".join(f"+line_{i} = {i}" for i in range(200))
+    solve.write_text(f"git apply -p1 << 'EOF'\ndiff --git a/x.py b/x.py\n{body}\nEOF\n")
+    snap = load_run_snapshot(run_dir)
+
+    info: dict[str, int] = {}
+    first = _render_text(build_dashboard(snap, active_tab="diff", width=150, height=40, scroll_info=info), height=40)
+    assert info["max_scroll"] > 100 and info["page"] > 5
+    assert "1–" in first and "of 201" in first
+    assert "line_0 " in first and "line_150" not in first
+
+    scrolled = _render_text(
+        build_dashboard(snap, active_tab="diff", width=150, height=40, scroll=150, scroll_info=info), height=40
+    )
+    assert "line_150" in scrolled and "line_0 " not in scrolled
+
+
+def test_view_state_keys_scroll_help_and_reset(tmp_path: Path) -> None:
+    state = ViewState()
+    assert state.apply("PGDN", task_count=2, page=10) is False and state.scroll == 10
+    state.apply("J", 2)
+    assert state.scroll == 11
+    state.apply("PGUP", 2, page=50)
+    assert state.scroll == 0
+    state.apply("END", 2)
+    state.clamp({"max_scroll": 42})
+    assert state.scroll == 42
+    state.apply("?", 2)
+    assert state.show_help is True
+    state.apply("5", 2)  # switching view closes help and resets scroll
+    assert (state.tab, state.scroll, state.show_help) == (INSPECTOR_TABS.index("log"), 0, False)
+    assert state.apply("q", 2) is True
+
+
+def test_help_overlay_lists_keys_and_gates(tmp_path: Path) -> None:
+    snap = load_run_snapshot(_seed_rich_run(tmp_path / "run"))
+    text = _render_text(build_dashboard(snap, show_help=True, stacked=True), width=170)
+    assert "Keys & gates" in text and "PgDn" in text and "G7 novelty" in text
+
+
+def test_key_reader_windows_paging_keys(monkeypatch) -> None:
+    monkeypatch.setattr(tui, "msvcrt", _FakeMsvcrt("\xe0I\xe0Q\xe0G\xe0O\x1b[6~"))
+    with KeyReader(stdin=_FakeTTY()) as reader:
+        assert [reader.read() for _ in range(5)] == ["PGUP", "PGDN", "HOME", "END", "PGDN"]
