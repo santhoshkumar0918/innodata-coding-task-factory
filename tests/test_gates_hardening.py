@@ -154,3 +154,72 @@ def test_g3_mutation_helpers() -> None:
 
     score_zero, passed_zero = compute_mutation_score(killed=0, total=0, threshold=0.70)
     assert score_zero == 0.0 and passed_zero is False
+
+
+def _judge(payload: dict | None = None, *, error: Exception | None = None):
+    class _Backend:
+        def complete(self, *, system: str, user: str) -> str:
+            if error is not None:
+                raise error
+            return json.dumps(payload)
+
+    return _Backend()
+
+
+_CFG = LLMConfig(base_url="http://localhost:11434/v1", api_key="ollama", model="judge-m")
+
+
+def test_g4_judge_error_fails_closed(tmp_path: Path) -> None:
+    tdir = _make_sample_task(tmp_path / "t")
+    res = check_spec_alignment(task_dir=tdir, backend=_judge(error=ConnectionError("down")), config=_CFG)
+    assert res.passed is False
+    assert res.detail.startswith("fail_closed")
+    assert res.metrics["llm_judged"] is False
+    assert res.metrics["judge_model"] == "judge-m"
+
+
+def test_g4_judge_aligned_but_listing_issues_fails(tmp_path: Path) -> None:
+    tdir = _make_sample_task(tmp_path / "t")
+    payload = {
+        "aligned": True,
+        "unmapped_requirements": [],
+        "under_specified_assertions": ["test_new_flag asserts an exact message"],
+        "reason": "mostly fine",
+    }
+    res = check_spec_alignment(task_dir=tdir, backend=_judge(payload), config=_CFG)
+    assert res.passed is False
+
+
+def test_g4_judge_pass_records_model_and_prompt(tmp_path: Path) -> None:
+    tdir = _make_sample_task(tmp_path / "t")
+    payload = {"aligned": True, "unmapped_requirements": [], "under_specified_assertions": [], "reason": "ok"}
+    res = check_spec_alignment(task_dir=tdir, backend=_judge(payload), config=_CFG)
+    assert res.passed is True
+    assert res.metrics["llm_judged"] is True
+    assert res.metrics["judge_model"] == "judge-m"
+    assert res.metrics["prompt_version"] == "g4-align-v2"
+
+
+def test_g4_counts_test_methods_in_classes(tmp_path: Path) -> None:
+    tdir = _make_sample_task(tmp_path / "t")
+    (tdir / "tests" / "test_feature.py").write_text(
+        "class TestFlag:\n    def test_a(self):\n        assert True\n\n    def helper(self):\n        pass\n"
+    )
+    res = check_spec_alignment(task_dir=tdir)
+    assert res.passed is True
+    assert res.metrics["tests"] == 1
+
+
+def test_judge_config_falls_back_to_author_and_can_be_overridden(monkeypatch) -> None:
+    for var in ("JUDGE_MODEL", "JUDGE_BASE_URL", "JUDGE_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("MODEL_NAME", "author-m")
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://author.example.com/v1")
+    fallback = LLMConfig.judge_from_env()
+    assert (fallback.model, fallback.base_url, fallback.temperature) == ("author-m", "http://author.example.com/v1", 0.0)
+
+    monkeypatch.setenv("JUDGE_MODEL", "judge-m")
+    monkeypatch.setenv("JUDGE_BASE_URL", "http://judge.example.com/v1")
+    monkeypatch.setenv("JUDGE_API_KEY", "judge-key")
+    judge = LLMConfig.judge_from_env()
+    assert (judge.model, judge.base_url, judge.api_key) == ("judge-m", "http://judge.example.com/v1", "judge-key")

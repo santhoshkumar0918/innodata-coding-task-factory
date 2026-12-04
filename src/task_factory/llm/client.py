@@ -48,6 +48,25 @@ class LLMConfig:
             seed=seed,
         )
 
+    @classmethod
+    def judge_from_env(cls, *, seed: int = 42) -> "LLMConfig":
+        """Config for the G4 judge model.
+
+        Reads `JUDGE_BASE_URL`, `JUDGE_API_KEY` and `JUDGE_MODEL`, falling back to
+        the authoring model's settings for any that are unset. Using a different
+        model family from the author is recommended so the judge does not share
+        the author's blind spots. Temperature is 0 for a stable verdict.
+        """
+        author = cls.from_env(seed=seed, temperature=0.0)
+        return cls(
+            base_url=os.environ.get("JUDGE_BASE_URL") or author.base_url,
+            api_key=os.environ.get("JUDGE_API_KEY") or author.api_key,
+            model=os.environ.get("JUDGE_MODEL") or author.model,
+            num_ctx=author.num_ctx,
+            temperature=0.0,
+            seed=seed,
+        )
+
 
 @dataclass(frozen=True)
 class LLMCallRecord:
