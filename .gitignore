@@ -43,3 +43,8 @@ jobs/
 .DS_Store
 .vscode/
 .idea/
+
+# Hackathon submission decks (contain team details; kept local)
+*.pptx
+*.potx
+~$*.pptx
