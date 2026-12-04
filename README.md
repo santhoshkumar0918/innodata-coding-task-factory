@@ -106,12 +106,20 @@ Notes:
 - With no key at all, judges can still check the packages with the two `harbor run` commands in step 4 (Docker and internet only).
 
 ### 7. Inspect or Live-Watch Runs with the Rich TUI
-Render the pipeline funnel, 5-bucket gate scorecard (`G1`–`G8`), `instruction.md`, `solve.sh` diff, feature tests, and rejected candidates in an interactive terminal UI (offline, read-only, zero impact on headless runs):
+Shows the run's headline numbers (tasks valid, buckets covered, average mutation score, rejected candidates), the pipeline funnel, a per-task gate scorecard with the reason for any failure, and an inspector for each task's `instruction.md`, reference patch, gates and feature tests, plus rejected candidates and the live log. It is read-only and works offline on Linux, macOS and Windows:
 ```bash
-factory tui --out runs/latest                # Interactive live watcher (keys: j/k task, 1-4/Tab view, r refresh, q quit)
+factory tui --out runs/latest                # Interactive live watcher (press ? for keys)
 factory tui --out runs/latest --once         # Non-interactive single snapshot
 factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --out runs/latest --tui
 ```
+
+| Keys | Action |
+|---|---|
+| `↑`/`↓`, `j`/`k` | Select task |
+| `Tab`, `←`/`→`, `1`–`5` | Switch view: Spec, Diff, Gates & Tests, Guards, Log |
+| `PgUp`/`PgDn`, `Space`/`b`, `J`/`K`, `Home`/`End` | Scroll the current view |
+| `?` | Help: keys and what each gate proves |
+| `r` / `q` | Reload / quit |
 
 ---
 

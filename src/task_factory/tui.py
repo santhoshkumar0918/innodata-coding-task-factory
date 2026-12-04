@@ -19,12 +19,13 @@ from pathlib import Path
 from typing import Any
 
 from rich import box
-from rich.console import Console, Group, RenderableType
+from rich.console import Console, ConsoleOptions, Group, RenderableType, RenderResult
 from rich.layout import Layout
 from rich.live import Live
 from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.rule import Rule
+from rich.segment import Segment
 from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
@@ -45,12 +46,20 @@ tty: Any = _optional_module("tty")
 msvcrt: Any = _optional_module("msvcrt")
 
 
-INSPECTOR_TABS: tuple[str, ...] = ("spec", "diff", "tests", "guards")
+INSPECTOR_TABS: tuple[str, ...] = ("spec", "diff", "tests", "guards", "log")
 _TAB_LABELS: dict[str, str] = {
     "spec": "1 Spec",
     "diff": "2 Diff",
-    "tests": "3 Tests & Gates",
-    "guards": "4 Guards & Logs",
+    "tests": "3 Gates & Tests",
+    "guards": "4 Guards",
+    "log": "5 Log",
+}
+_TAB_LABELS_SHORT: dict[str, str] = {
+    "spec": "1 Spec",
+    "diff": "2 Diff",
+    "tests": "3 Gates",
+    "guards": "4 Guards",
+    "log": "5 Log",
 }
 
 VARIATION_BUCKETS: tuple[str, ...] = (
@@ -143,6 +152,7 @@ class RunSnapshot:
     llm_calls_count: int
     status: str  # "waiting" | "running" | "complete" | "partial"
     stages: list[StageState]
+    novelty_paths: list[str] = field(default_factory=list)
 
 
 def _read_json_safe(path: Path) -> Any:
@@ -298,6 +308,12 @@ def load_run_snapshot(run_dir: Path) -> RunSnapshot:
     has_corpus = isinstance(corpus_raw, dict)
     upstream_ref = str(corpus_raw.get("upstream_ref", "origin/main")) if isinstance(corpus_raw, dict) else "origin/main"
     upstream_sha = str(corpus_raw.get("upstream_sha", "")) if isinstance(corpus_raw, dict) else ""
+    novelty_paths: list[str] = []
+    if isinstance(corpus_raw, dict):
+        for key in ("code_paths", "prose_paths"):
+            vals = corpus_raw.get(key)
+            if isinstance(vals, list):
+                novelty_paths.extend(str(v) for v in vals)
 
     proposals_raw = _read_json_safe(run_dir / "proposals.json")
     proposed_list = proposals_raw if isinstance(proposals_raw, list) else []
@@ -475,6 +491,7 @@ def load_run_snapshot(run_dir: Path) -> RunSnapshot:
         llm_calls_count=llm_calls_count,
         status=status,
         stages=stages,
+        novelty_paths=novelty_paths,
     )
 
 
@@ -524,7 +541,44 @@ def _gate_cell(task: TaskCard, gate_name: str, *, compact: bool = False) -> Text
     return Text("✓" if g.passed else "✕", style="green" if g.passed else "red")
 
 
-def _render_header(snap: RunSnapshot, live_mode: bool, spinner_idx: int, *, compact: bool) -> Panel:
+_GATE_INFO: dict[str, tuple[str, str]] = {
+    "G1_nop": ("G1 nop", "No-op agent scores 0.0: feature tests fail, regressions pass"),
+    "G2_oracle": ("G2 oracle", "Reference solution scores 1.0"),
+    "G3_mutation": ("G3 mutation", "Feature tests kill at least 70% of mutants of the patch"),
+    "G4_spec_alignment": ("G4 spec", "Every requirement is tested; every test follows from the spec"),
+    "G5_flakiness": ("G5 repeat", "nop and oracle give identical results across 3 runs"),
+    "G6_hygiene": ("G6 hygiene", "No leakage of tests or solution into the agent's view"),
+}
+_GATE_ORDER: tuple[str, ...] = tuple(_GATE_INFO)
+
+
+def failure_reason(task: TaskCard) -> str | None:
+    """One-line, human-readable reason a task is not valid (None if valid or not yet judged)."""
+    if task.author_error:
+        return f"authoring failed: {task.author_error}"
+    ordered = [n for n in _GATE_ORDER if n in task.gates] + [n for n in task.gates if n not in _GATE_INFO]
+    for name in ordered:
+        g = task.gates[name]
+        if g.passed:
+            continue
+        reward = g.metrics.get("reward")
+        score = g.metrics.get("score")
+        if name == "G1_nop" and isinstance(reward, (int, float)):
+            return f"G1 nop scored {reward:.1f} (expected 0.0)"
+        if name == "G2_oracle" and isinstance(reward, (int, float)):
+            return f"G2 oracle scored {reward:.2f} (expected 1.0)"
+        if name == "G3_mutation" and isinstance(score, (int, float)):
+            return f"G3 mutation score {float(score):.0%} (needs at least 70%)"
+        label = _GATE_INFO.get(name, (name, ""))[0]
+        return f"{label}: {g.detail}" if g.detail else f"{label} failed"
+    if task.valid is False:
+        return "validation failed"
+    return None
+
+
+def _render_header(
+    snap: RunSnapshot, live_mode: bool, spinner_idx: int, *, compact: bool, show_metrics: bool = True
+) -> Panel:
     spinners = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
     spin = spinners[spinner_idx % len(spinners)]
 
@@ -532,18 +586,19 @@ def _render_header(snap: RunSnapshot, live_mode: bool, spinner_idx: int, *, comp
         "complete": ("✓ COMPLETE", "bold black on bright_green"),
         "partial": ("◐ PARTIAL", "bold black on yellow"),
         "running": (f"{spin} LIVE", "bold black on bright_cyan"),
-        "waiting": ("◌ WAITING", "bold white on grey35"),
+        "waiting": ("◌ NO RUN YET", "bold white on grey35"),
     }
     status_label, status_style = status_map.get(snap.status, ("•", "white"))
 
-    short_sha = snap.base_commit[:8] if snap.base_commit != "unknown" else "unknown"
     left = Text(no_wrap=True, overflow="ellipsis")
     left.append(" ⚡ INNODATA TASK FACTORY", style="bold bright_cyan")
     left.append(" │ ", style="dim")
     left.append("pallets/click", style="bold white")
-    left.append(f"@{short_sha}", style="cyan")
-    left.append(" │ ", style="dim")
-    left.append(snap.model, style="bold magenta")
+    if snap.base_commit != "unknown":
+        left.append(f"@{snap.base_commit[:8]}", style="cyan")
+    if snap.model != "unconfigured":
+        left.append(" │ ", style="dim")
+        left.append(snap.model, style="bold magenta")
     if snap.cache_mode:
         left.append(" ")
         cache_style = "bold black on bright_yellow" if snap.cache_mode == "replay" else "cyan"
@@ -556,7 +611,7 @@ def _render_header(snap: RunSnapshot, live_mode: bool, spinner_idx: int, *, comp
     top_row.add_column(justify="right", no_wrap=True)
     top_row.add_row(left, right)
 
-    stepper = Text(" ")
+    stepper = Text(" ", no_wrap=True, overflow="ellipsis")
     for i, st in enumerate(snap.stages):
         if i > 0:
             stepper.append(" ─ " if not compact else "─", style="dim")
@@ -570,13 +625,13 @@ def _render_header(snap: RunSnapshot, live_mode: bool, spinner_idx: int, *, comp
             stepper.append(f"✕{label}", style="bold red")
         else:
             stepper.append(f"○{label}", style="dim")
-        if st.metric and not compact:
+        if st.metric and show_metrics and not compact:
             stepper.append(f"({st.metric})", style="dim")
 
     val_count = len(snap.validated_slugs)
     req_count = max(snap.requested, 1)
     prog_bar = _format_bar(val_count / req_count, width=10 if not compact else 6)
-    buckets_line = Text(" ")
+    buckets_line = Text(" ", no_wrap=True, overflow="ellipsis")
     buckets_line.append("Valid ", style="dim")
     buckets_line.append(f"[{prog_bar}] ", style="bright_green" if val_count >= req_count else "bright_cyan")
     buckets_line.append(f"{val_count}/{snap.requested}", style="bold white")
@@ -603,11 +658,53 @@ def _render_header(snap: RunSnapshot, live_mode: bool, spinner_idx: int, *, comp
             buckets_line.append(f"○{short}", style="dim")
 
     return Panel(
-        Group(top_row, stepper, buckets_line),
+        Group(top_row, stepper, buckets_line, _render_kpis(snap, compact=compact)),
         box=box.ROUNDED,
         border_style="bright_cyan",
         padding=(0, 1),
     )
+
+
+def _render_kpis(snap: RunSnapshot, *, compact: bool) -> Text:
+    """Headline quality numbers for the run: the one line a judge should read."""
+    line = Text(" ", no_wrap=True, overflow="ellipsis")
+    tasks = snap.tasks
+    if not tasks:
+        line.append("No tasks yet", style="dim italic")
+        return line
+
+    valid_n = sum(1 for t in tasks if t.valid is True)
+    buckets_n = len({t.bucket for t in tasks if t.bucket in VARIATION_BUCKETS})
+    scores = [
+        float(g.metrics["score"])
+        for t in tasks
+        if (g := t.gates.get("G3_mutation")) is not None and isinstance(g.metrics.get("score"), (int, float))
+    ]
+    judged = sum(
+        1 for t in tasks if (g := t.gates.get("G4_spec_alignment")) is not None and g.metrics.get("llm_judged")
+    )
+    rej_g7 = sum(1 for r in snap.rejected if str(r.get("gate", "")).startswith("G7"))
+    rej_g8 = sum(1 for r in snap.rejected if str(r.get("gate", "")).startswith("G8"))
+
+    def kpi(label: str, value: str, good: bool | None = None) -> None:
+        if len(line) > 1:
+            line.append("  ·  " if not compact else " · ", style="dim")
+        line.append(f"{label} ", style="dim")
+        style = "bold white" if good is None else ("bold bright_green" if good else "bold yellow")
+        line.append(value, style=style)
+
+    kpi("valid" if compact else "Tasks valid", f"{valid_n}/{len(tasks)}", valid_n == len(tasks))
+    kpi("buckets" if compact else "Buckets", f"{buckets_n}/{len(VARIATION_BUCKETS)}", buckets_n == len(VARIATION_BUCKETS))
+    if scores:
+        avg = sum(scores) / len(scores)
+        kpi("mut" if compact else "Mutation avg", f"{avg:.0%}", avg >= 0.70)
+    if not compact:
+        kpi("G4 LLM-judged", f"{judged}/{len(tasks)}", judged == len(tasks))
+    rej_detail = f" (G7 {rej_g7} · G8 {rej_g8})" if (rej_g7 or rej_g8) and not compact else ""
+    kpi("rej" if compact else "Rejected", f"{len(snap.rejected)}{rej_detail}")
+    if snap.llm_calls_count and not compact:
+        kpi("LLM calls", str(snap.llm_calls_count))
+    return line
 
 
 def _render_tasks_panel(snap: RunSnapshot, selected_index: int, *, compact: bool) -> Panel:
@@ -620,7 +717,7 @@ def _render_tasks_panel(snap: RunSnapshot, selected_index: int, *, compact: bool
     )
     table.add_column("", width=1, no_wrap=True)
     table.add_column("#", width=2, justify="right", style="dim", no_wrap=True)
-    table.add_column("Task Slug", ratio=1, min_width=14, no_wrap=True, overflow="ellipsis")
+    table.add_column("Task", ratio=1, min_width=14, no_wrap=True, overflow="ellipsis")
     table.add_column("Bucket", width=10 if compact else 11, no_wrap=True, overflow="ellipsis")
     if not compact:
         table.add_column("Pkg", width=3, justify="center", no_wrap=True)
@@ -632,21 +729,11 @@ def _render_tasks_panel(snap: RunSnapshot, selected_index: int, *, compact: bool
         table.add_column("G5", width=3, justify="center", no_wrap=True)
         table.add_column("G6", width=4, justify="center", no_wrap=True)
     table.add_column("Res", width=4, justify="right", no_wrap=True)
+    n_cols = len(table.columns)
 
     if not snap.tasks:
-        empty_cells: list[RenderableType] = [
-            "",
-            "-",
-            Text("Waiting for Stage 4/5 tasks...", style="dim italic"),
-            "",
-        ]
-        if not compact:
-            empty_cells.append("")
-        empty_cells.extend(["", "", "", ""])
-        if not compact:
-            empty_cells.extend(["", ""])
-        empty_cells.append("")
-        table.add_row(*empty_cells)
+        msg = "Waiting for Stage 4/5 tasks..." if snap.status != "waiting" else "No tasks in this run yet."
+        table.add_row("", "-", Text(msg, style="dim italic"), *([""] * (n_cols - 3)))
     else:
         for i, task in enumerate(snap.tasks):
             is_sel = i == selected_index
@@ -663,6 +750,7 @@ def _render_tasks_panel(snap: RunSnapshot, selected_index: int, *, compact: bool
             else:
                 pkg_txt = Text("·", style="dim")
 
+            reason = failure_reason(task)
             if task.valid is True:
                 state_txt = Text("PASS", style="bold black on green")
             elif task.valid is False or task.author_error:
@@ -698,8 +786,11 @@ def _render_tasks_panel(snap: RunSnapshot, selected_index: int, *, compact: bool
                 )
             row.append(state_txt)
             table.add_row(*row, style=row_style)
+            if reason and (task.valid is False or task.author_error):
+                why = Text(f"└ {reason}", style="red", no_wrap=True, overflow="ellipsis")
+                table.add_row("", "", why, *([""] * (n_cols - 3)), style=row_style)
 
-    funnel = Text()
+    funnel = Text(no_wrap=True, overflow="ellipsis")
     funnel.append("Funnel ", style="bold dim")
     if compact:
         funnel.append(f"{snap.p2p_count:,} tests", style="white")
@@ -731,32 +822,117 @@ def _render_tasks_panel(snap: RunSnapshot, selected_index: int, *, compact: bool
     )
 
 
+class _Lines:
+    """Pre-rendered lines (lists of segments), re-emitted as a renderable."""
+
+    def __init__(self, lines: list[list[Segment]]) -> None:
+        self._lines = lines
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        for line in self._lines:
+            yield from line
+            yield Segment.line()
+
+
+def _scroll_window(
+    renderable: RenderableType, *, width: int, height: int, offset: int
+) -> tuple[RenderableType, int, int]:
+    """Render `renderable` at `width` and return `(visible_window, clamped_offset, total_lines)`."""
+    measure = Console(
+        file=io.StringIO(), width=max(width, 10), force_terminal=True, color_system="truecolor", legacy_windows=False
+    )
+    lines = measure.render_lines(renderable, measure.options.update(width=max(width, 10)), pad=False)
+    total = len(lines)
+    height = max(height, 1)
+    start = max(0, min(offset, max(0, total - height)))
+    return _Lines(lines[start : start + height]), start, total
+
+
+def _verdict_banner(task: TaskCard) -> Text:
+    line = Text(no_wrap=True, overflow="ellipsis")
+    reason = failure_reason(task)
+    if task.valid is True:
+        line.append(" ✓ VALID ", style="bold black on green")
+        line.append(f"  all {len(task.gates)} gates passed", style="green")
+    elif reason:
+        line.append(" ✕ INVALID ", style="bold white on red")
+        line.append(f"  {reason}", style="red")
+    elif task.has_solution:
+        line.append(" … VALIDATING ", style="bold black on yellow")
+        line.append("  packaged; waiting for the validation gates", style="yellow")
+    else:
+        line.append(" ○ PROPOSED ", style="bold white on grey35")
+        line.append("  selected; package not authored yet", style="dim")
+    return line
+
+
+def _help_body() -> RenderableType:
+    keys = Table(box=None, pad_edge=False, show_header=False, expand=True)
+    keys.add_column(width=16, style="bold cyan", no_wrap=True)
+    keys.add_column(ratio=1)
+    rows = [
+        ("↑ ↓   j k", "Select task"),
+        ("Tab  ← →  h l", "Next / previous view"),
+        ("1 – 5", "Jump to Spec, Diff, Gates & Tests, Guards, Log"),
+        ("PgDn PgUp  Space b", "Scroll the view by a page"),
+        ("J K", "Scroll by one line"),
+        ("Home End  g G", "Top / bottom of the view"),
+        ("r", "Reload the run directory now"),
+        ("?", "Show / hide this help"),
+        ("q  Ctrl+C", "Quit"),
+    ]
+    for k, v in rows:
+        keys.add_row(k, v)
+    gates = Table(box=None, pad_edge=False, show_header=False, expand=True)
+    gates.add_column(width=16, style="bold green", no_wrap=True)
+    gates.add_column(ratio=1)
+    for label, desc in _GATE_INFO.values():
+        gates.add_row(label, desc)
+    gates.add_row("G7 novelty", "Feature is absent at base_commit and in upstream click")
+    gates.add_row("G8 variation", "The 5 tasks cover 5 different change categories")
+    return Group(keys, Rule("What each gate proves", style="dim green"), gates)
+
+
+def _tab_bar(active_tab: str, *, narrow: bool) -> Text:
+    bar = Text(no_wrap=True, overflow="ellipsis")
+    for i, tab in enumerate(INSPECTOR_TABS):
+        if i > 0:
+            bar.append(" " if narrow else "  ", style="dim")
+        label = _TAB_LABELS_SHORT[tab] if narrow else _TAB_LABELS[tab]
+        style = "bold black on bright_cyan" if tab == active_tab else "dim"
+        bar.append(f" {label} ", style=style)
+    return bar
+
+
 def _render_inspector_panel(
     snap: RunSnapshot,
     selected_index: int,
     active_tab: str,
     logs: Sequence[str],
+    *,
+    scroll: int = 0,
+    viewport: int | None = None,
+    inner_width: int = 80,
+    show_help: bool = False,
+    scroll_info: dict[str, int] | None = None,
 ) -> Panel:
-    tabs_bar = Text()
-    for i, tab in enumerate(INSPECTOR_TABS):
-        if i > 0:
-            tabs_bar.append("  ", style="dim")
-        label = _TAB_LABELS[tab]
-        if tab == active_tab:
-            tabs_bar.append(f" {label} ", style="bold black on bright_cyan")
-        else:
-            tabs_bar.append(f" {label} ", style="dim")
-
     task = snap.tasks[selected_index] if snap.tasks and 0 <= selected_index < len(snap.tasks) else None
+    fixed: list[RenderableType] = [_tab_bar(active_tab, narrow=inner_width < 66)]
+    content: RenderableType
+    title: str
+    rule_style = "dim blue"
 
-    body: RenderableType
-    if active_tab == "guards":
+    if show_help:
+        title, rule_style = "Keys & gates", "dim cyan"
+        content = _help_body()
+    elif active_tab == "guards":
+        title, rule_style = "Rejected candidates (G7 novelty / G8 variation)", "dim yellow"
         rej_table = Table(expand=True, box=box.SIMPLE, pad_edge=False, show_edge=False)
-        rej_table.add_column("Candidate", width=26, style="yellow", overflow="ellipsis", no_wrap=True)
+        rej_table.add_column("Candidate", width=24, style="yellow", overflow="ellipsis", no_wrap=True)
         rej_table.add_column("Gate", width=13, style="magenta", no_wrap=True)
         rej_table.add_column("Reason", ratio=1, style="white")
         if snap.rejected:
-            for item in snap.rejected[:8]:
+            for item in snap.rejected:
                 rej_table.add_row(
                     str(item.get("task_slug", "unknown")),
                     str(item.get("gate", "unknown")),
@@ -764,101 +940,148 @@ def _render_inspector_panel(
                 )
         else:
             rej_table.add_row("none yet", "-", Text("No rejected candidates recorded.", style="dim italic"))
-
-        log_lines = list(logs)[-10:] if logs else []
+        novelty = Text()
+        novelty.append("Novelty corpus  ", style="bold")
+        if snap.upstream_sha:
+            base = snap.base_commit[:8] if snap.base_commit != "unknown" else "base"
+            novelty.append(f"{base} → {snap.upstream_ref}@{snap.upstream_sha[:8]}\n", style="cyan")
+            searched = ", ".join(snap.novelty_paths) if snap.novelty_paths else "source, docs, changelog"
+            novelty.append(f"Searched: {searched} + upstream commit messages", style="dim")
+        else:
+            novelty.append("not built yet (written before Stage 3 as novelty_corpus.json)", style="dim italic")
+        content = Group(rej_table, Text(""), novelty)
+    elif active_tab == "log":
+        title, rule_style = "Activity log (newest first)", "dim cyan"
         log_text = Text()
-        if log_lines:
-            for ln in log_lines:
+        if logs:
+            for ln in reversed(list(logs)):
+                low = ln.lower()
                 style = (
                     "green"
-                    if "valid=True" in ln or "Run complete" in ln
-                    else ("red" if "fail" in ln.lower() else "bright_white")
+                    if "valid=true" in low or "run complete" in low
+                    else ("red" if "fail" in low or "error" in low or "abort" in low else "bright_white")
                 )
-                log_text.append(ln[:140] + "\n", style=style)
-        elif snap.llm_calls_count:
-            log_text.append(
-                f"Recorded {snap.llm_calls_count} LLM call(s) across proposals & authoring.\n",
-                style="cyan",
-            )
-            if snap.author_failures:
-                for af in snap.author_failures[:4]:
-                    log_text.append(f"✕ {af.get('task_slug')}: {af.get('reason')}\n", style="red")
+                log_text.append(ln + "\n", style=style)
         else:
-            log_text.append("No live activity logs captured in this view.", style="dim italic")
-
-        body = Group(
-            tabs_bar,
-            Rule("Rejected Candidates (G7 Novelty / G8 Variation)", style="dim yellow"),
-            rej_table,
-            Rule("Activity / Run Log", style="dim cyan"),
-            log_text,
-        )
+            if snap.llm_calls_count:
+                log_text.append(
+                    f"Recorded {snap.llm_calls_count} LLM call(s) across proposals & authoring.\n", style="cyan"
+                )
+            for af in snap.author_failures:
+                log_text.append(f"✕ {af.get('task_slug')}: {af.get('reason')}\n", style="red")
+            if not log_text.plain:
+                log_text.append(
+                    "Live logs appear here during `factory run --tui`; nothing recorded for this run.",
+                    style="dim italic",
+                )
+        content = log_text
     elif task is None:
-        body = Group(tabs_bar, Text("\nNo task selected yet.", style="dim italic"))
-    elif active_tab == "spec":
-        meta = Text()
-        meta.append(f"{task.title}", style="bold bright_white")
-        meta.append(f"  [{task.bucket}]", style=_BUCKET_STYLE.get(task.bucket, "cyan"))
-        if task.target_files:
-            meta.append(f"\nFiles: {', '.join(task.target_files)}", style="dim")
-        if task.new_symbols:
-            meta.append(f"   Symbols: {', '.join(task.new_symbols)}", style="cyan")
-        spec_view: RenderableType = (
-            Markdown(task.instruction_md[:2400])
-            if task.instruction_md
-            else Text(task.summary or "Specification not authored yet.", style="dim italic")
-        )
-        body = Group(tabs_bar, Rule("Specification (instruction.md)", style="dim blue"), meta, Text(""), spec_view)
-    elif active_tab == "diff":
-        if task.patch_diff:
-            diff_lines = task.patch_diff.splitlines()[:42]
-            body = Group(
-                tabs_bar,
-                Rule("Reference Patch (solution/solve.sh)", style="dim blue"),
-                Syntax("\n".join(diff_lines), "diff", theme="monokai", line_numbers=True, word_wrap=True),
+        title = "Inspector"
+        content = Text("No task selected yet.", style="dim italic")
+    else:
+        fixed.append(_verdict_banner(task))
+        if active_tab == "spec":
+            title = "Specification (instruction.md): the only file the agent sees"
+            meta = Text()
+            meta.append(task.title, style="bold bright_white")
+            meta.append(f"  [{task.bucket}]", style=_BUCKET_STYLE.get(task.bucket, "cyan"))
+            if task.target_files:
+                meta.append(f"\nFiles: {', '.join(task.target_files)}", style="dim")
+            if task.new_symbols:
+                meta.append(f"\nNew symbols: {', '.join(task.new_symbols)}", style="cyan")
+            spec_view: RenderableType = (
+                Markdown(task.instruction_md)
+                if task.instruction_md
+                else Text(task.summary or "Specification not authored yet.", style="dim italic")
             )
-        else:
-            err_msg = f"Author failed: {task.author_error}" if task.author_error else "Reference patch not written yet."
-            body = Group(
-                tabs_bar,
-                Rule("Reference Patch (solution/solve.sh)", style="dim blue"),
-                Text(err_msg, style="red" if task.author_error else "dim italic"),
+            content = Group(meta, Text(""), spec_view)
+        elif active_tab == "diff":
+            title = "Reference patch (solution/solve.sh)"
+            if task.patch_diff:
+                content = Syntax(task.patch_diff, "diff", theme="monokai", line_numbers=True, word_wrap=True)
+            else:
+                msg = f"Author failed: {task.author_error}" if task.author_error else "Reference patch not written yet."
+                content = Text(msg, style="red" if task.author_error else "dim italic")
+        else:  # "tests"
+            title, rule_style = f"Gates & feature tests ({task.f2p_count} fail-to-pass)", "dim green"
+            g_table = Table(expand=True, box=box.SIMPLE, pad_edge=False, show_edge=False, show_header=False)
+            g_table.add_column("Gate", width=12, style="cyan", no_wrap=True)
+            g_table.add_column("", width=2, no_wrap=True)
+            g_table.add_column("Check", ratio=1)
+            if task.gates:
+                names = [n for n in _GATE_ORDER if n in task.gates] + [n for n in task.gates if n not in _GATE_INFO]
+                for gname in names:
+                    g = task.gates[gname]
+                    label, desc = _GATE_INFO.get(gname, (gname, ""))
+                    check = Text(desc or gname, style="white")
+                    if g.detail:
+                        check.append(f"\n{g.detail}", style="green" if g.passed else "bold red")
+                    g_table.add_row(label, Text("✓" if g.passed else "✕", style="green" if g.passed else "bold red"), check)
+            else:
+                g_table.add_row("pending", Text("·", style="dim"), "Validation has not run yet.")
+            code_view: RenderableType = (
+                Syntax(task.feature_test_code, "python", theme="monokai", line_numbers=True, word_wrap=True)
+                if task.feature_test_code
+                else Text("tests/test_feature.py not authored yet.", style="dim italic")
             )
-    else:  # "tests"
-        g_table = Table(expand=True, box=box.SIMPLE, pad_edge=False, show_edge=False)
-        g_table.add_column("Gate", width=18, style="cyan", no_wrap=True)
-        g_table.add_column("Pass", width=5, justify="center", no_wrap=True)
-        g_table.add_column("Detail", ratio=1)
-        if task.gates:
-            for gname, g in task.gates.items():
-                g_table.add_row(
-                    gname,
-                    Text("✓" if g.passed else "✕", style="green" if g.passed else "bold red"),
-                    g.detail[:120],
-                )
-        else:
-            g_table.add_row("pending", Text("·", style="dim"), "Validation has not run yet.")
+            content = Group(g_table, Rule("tests/test_feature.py", style="dim"), code_view)
 
-        code_lines = task.feature_test_code.splitlines()[:26] if task.feature_test_code else []
-        code_view: RenderableType = (
-            Syntax("\n".join(code_lines), "python", theme="monokai", line_numbers=True, word_wrap=True)
-            if code_lines
-            else Text("tests/test_feature.py not authored yet.", style="dim italic")
-        )
-        body = Group(
-            tabs_bar,
-            Rule(f"Gate Breakdown & Feature Tests ({task.f2p_count} F2P)", style="dim green"),
-            g_table,
-            code_view,
-        )
+    rule_title = title
+    if viewport is not None:
+        content_h = max(1, viewport - len(fixed) - 1)
+        window, start, total = _scroll_window(content, width=inner_width, height=content_h, offset=scroll)
+        if scroll_info is not None:
+            scroll_info["max_scroll"] = max(0, total - content_h)
+            scroll_info["page"] = content_h
+        if total > content_h:
+            rule_title = f"{title} · {start + 1}–{min(start + content_h, total)} of {total}"
+        content = window
+    fixed.append(Rule(rule_title, style=rule_style))
 
     title_slug = f" — {task.slug}" if task else ""
     return Panel(
-        body,
+        Group(*fixed, content),
         title=f"[bold bright_blue]Inspector{title_slug}[/]",
         box=box.ROUNDED,
         border_style="bright_blue",
         padding=(0, 1),
+    )
+
+
+_DEMO_COMMIT = "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+
+
+def _render_welcome(snap: RunSnapshot) -> Panel:
+    """Shown instead of empty tables when the run directory has no factory artifacts."""
+    exists = snap.run_dir.exists()
+    head = Text()
+    head.append("No factory run found\n", style="bold bright_white")
+    head.append("Looked in: ", style="dim")
+    head.append(_display_path(snap.run_dir), style="white")
+    head.append("  (folder does not exist)" if not exists else "  (no run artifacts yet)", style="yellow")
+
+    steps = Table(box=None, pad_edge=False, show_header=False, expand=True)
+    steps.add_column(width=26, style="bold", no_wrap=True)
+    steps.add_column(ratio=1, style="cyan")
+    steps.add_row(
+        "Generate 5 tasks, live",
+        f"factory run --repo repos/click --commit {_DEMO_COMMIT} --n 5 --out runs/latest --tui",
+    )
+    steps.add_row("Open an existing run", "factory tui --out runs/<run-dir>")
+    steps.add_row(
+        "Replay with no API key",
+        f"factory run --repo repos/click --commit {_DEMO_COMMIT} --n 5 --out runs/replay "
+        "--replay runs/latest/llm_cache --tui",
+    )
+    steps.add_row("Check one package", "harbor run -p runs/latest/tasks/<task> -a oracle -k 1 -o runs/val -y")
+
+    note = Text("See README section 6 for the network and API keys each command needs.", style="dim")
+    return Panel(
+        Group(head, Text(""), steps, Text(""), note),
+        title="[bold bright_cyan]Getting started[/]",
+        box=box.ROUNDED,
+        border_style="bright_cyan",
+        padding=(1, 2),
     )
 
 
@@ -875,23 +1098,26 @@ def _display_path(path: Path, cwd: Path | None = None) -> str:
     return str(Path("…", *parts[-2:]))
 
 
-def _render_footer(snap: RunSnapshot, interactive: bool) -> Panel:
+def _render_footer(snap: RunSnapshot, interactive: bool, *, compact: bool = False) -> Panel:
     now_str = datetime.now().strftime("%H:%M:%S")
     left = Text(no_wrap=True, overflow="ellipsis")
     left.append("out: ", style="dim")
     left.append(_display_path(snap.run_dir), style="white")
 
     right = Text(no_wrap=True)
-    right.append(f"{now_str}  │  ", style="dim")
+    if not compact:
+        right.append(f"{now_str}  │  ", style="dim")
     if interactive:
-        right.append("[↑/↓ j/k]", style="bold cyan")
-        right.append(" Task  ", style="dim")
-        right.append("[1-4 / Tab]", style="bold cyan")
-        right.append(" View  ", style="dim")
-        right.append("[r]", style="bold cyan")
-        right.append(" Refresh  ", style="dim")
-        right.append("[q]", style="bold cyan")
-        right.append(" Quit", style="dim")
+        hints = (
+            [("↑↓", "Task"), ("Tab", "View"), ("PgUp/Dn", "Scroll"), ("?", "Help"), ("q", "Quit")]
+            if compact
+            else [("↑/↓ j/k", "Task"), ("Tab 1-5", "View"), ("PgUp/PgDn", "Scroll"), ("?", "Help"), ("q", "Quit")]
+        )
+        for i, (key, label) in enumerate(hints):
+            if i:
+                right.append("  ")
+            right.append(f"[{key}]", style="bold cyan")
+            right.append(f" {label}", style="dim")
     else:
         right.append("snapshot (--once)", style="cyan")
 
@@ -912,9 +1138,19 @@ def build_dashboard(
     interactive: bool = False,
     spinner_idx: int = 0,
     width: int = 140,
+    height: int | None = None,
     stacked: bool = False,
+    scroll: int = 0,
+    show_help: bool = False,
+    pipeline_running: bool = False,
+    scroll_info: dict[str, int] | None = None,
 ) -> RenderableType:
-    """Compose the multi-pane Rich dashboard layout for a `RunSnapshot`."""
+    """Compose the multi-pane Rich dashboard layout for a `RunSnapshot`.
+
+    With `height` set (live mode), the inspector shows a scrollable window of
+    its content starting at `scroll`; `scroll_info` receives `max_scroll` and
+    `page` so callers can clamp. Without it (snapshots), content is unclipped.
+    """
     if active_tab not in INSPECTOR_TABS:
         active_tab = "spec"
     safe_idx = 0
@@ -922,37 +1158,99 @@ def build_dashboard(
         safe_idx = max(0, min(selected_index, len(snapshot.tasks) - 1))
 
     compact = width < 130
-    header_panel = _render_header(snapshot, live_mode=live_mode, spinner_idx=spinner_idx, compact=compact)
-    tasks_panel = _render_tasks_panel(snapshot, safe_idx, compact=compact)
-    inspector_panel = _render_inspector_panel(snapshot, safe_idx, active_tab, logs)
-    footer_panel = _render_footer(snapshot, interactive=interactive)
+    header_size = 6
+    header_panel = _render_header(
+        snapshot, live_mode=live_mode, spinner_idx=spinner_idx, compact=compact, show_metrics=width >= 160
+    )
+    footer_panel = _render_footer(snapshot, interactive=interactive, compact=compact)
+
+    show_welcome = snapshot.status == "waiting" and not snapshot.tasks and not pipeline_running and not show_help
+
+    if show_welcome:
+        body: RenderableType = _render_welcome(snapshot)
+        if stacked:
+            return Group(header_panel, body, footer_panel)
+        layout = Layout(name="root")
+        layout.split_column(
+            Layout(header_panel, name="header", size=header_size),
+            Layout(body, name="body", ratio=1),
+            Layout(footer_panel, name="footer", size=3),
+        )
+        return layout
+
+    tasks_compact = width - 4 < 100
+    tasks_panel = _render_tasks_panel(snapshot, safe_idx, compact=tasks_compact)
+
+    # Scorecard on top, sized to its rows; the inspector takes the remaining height.
+    viewport: int | None = None
+    tasks_h = 0
+    if height is not None and not stacked:
+        body_h = max(8, height - header_size - 3)
+        why_rows = sum(1 for t in snapshot.tasks if t.valid is False or t.author_error)
+        table_rows = max(1, len(snapshot.tasks) + why_rows)
+        tasks_h = min(2 + 2 + table_rows + 2, max(6, body_h // 2))
+        viewport = max(3, body_h - tasks_h - 2)
+
+    inspector_panel = _render_inspector_panel(
+        snapshot,
+        safe_idx,
+        active_tab,
+        logs,
+        scroll=scroll,
+        viewport=viewport,
+        inner_width=max(20, width - 4),
+        show_help=show_help,
+        scroll_info=scroll_info,
+    )
 
     if stacked:
         return Group(header_panel, tasks_panel, inspector_panel, footer_panel)
 
-    header_size = 7 if compact else 5
     layout = Layout(name="root")
     layout.split_column(
         Layout(header_panel, name="header", size=header_size),
         Layout(name="body", ratio=1),
         Layout(footer_panel, name="footer", size=3),
     )
-    if width < 120:
+    if tasks_h:
+        layout["body"].split_column(
+            Layout(tasks_panel, name="tasks", size=tasks_h),
+            Layout(inspector_panel, name="inspector", ratio=1),
+        )
+    else:
         layout["body"].split_column(
             Layout(tasks_panel, name="tasks", ratio=5),
             Layout(inspector_panel, name="inspector", ratio=6),
         )
-    else:
-        layout["body"].split_row(
-            Layout(tasks_panel, name="tasks", ratio=11),
-            Layout(inspector_panel, name="inspector", ratio=10),
-        )
     return layout
 
 
-# Windows console scan codes that follow a '\x00' / '\xe0' prefix for arrow keys.
-_WIN_ARROWS: dict[str, str] = {"H": "UP", "P": "DOWN", "M": "RIGHT", "K": "LEFT"}
-_POSIX_ARROWS: dict[str, str] = {"[A": "UP", "[B": "DOWN", "[C": "RIGHT", "[D": "LEFT"}
+# Windows console scan codes that follow a '\x00' / '\xe0' prefix.
+_WIN_KEYS: dict[str, str] = {
+    "H": "UP",
+    "P": "DOWN",
+    "M": "RIGHT",
+    "K": "LEFT",
+    "I": "PGUP",
+    "Q": "PGDN",
+    "G": "HOME",
+    "O": "END",
+}
+# ANSI/VT escape sequences (after ESC) for the same keys.
+_VT_KEYS: dict[str, str] = {
+    "[A": "UP",
+    "[B": "DOWN",
+    "[C": "RIGHT",
+    "[D": "LEFT",
+    "[5~": "PGUP",
+    "[6~": "PGDN",
+    "[H": "HOME",
+    "[F": "END",
+    "[1~": "HOME",
+    "[4~": "END",
+    "OH": "HOME",
+    "OF": "END",
+}
 
 
 class KeyReader:
@@ -1009,14 +1307,14 @@ class KeyReader:
             return None
         ch = msvcrt.getwch()
         if ch in ("\x00", "\xe0"):
-            return _WIN_ARROWS.get(msvcrt.getwch())
-        if ch == "\x1b":  # VT input mode can deliver ANSI arrow sequences on Windows too.
+            return _WIN_KEYS.get(msvcrt.getwch())
+        if ch == "\x1b":  # VT input mode can deliver ANSI escape sequences on Windows too.
             seq = ""
-            deadline = time.monotonic() + 0.02
-            while len(seq) < 2 and time.monotonic() < deadline:
+            deadline = time.monotonic() + 0.03
+            while time.monotonic() < deadline and not _vt_complete(seq):
                 if msvcrt.kbhit():
                     seq += msvcrt.getwch()
-            return _POSIX_ARROWS.get(seq, ch) if seq else ch
+            return _VT_KEYS.get(seq, ch) if seq else ch
         return ch
 
     def _read_termios(self) -> str | None:
@@ -1025,10 +1323,23 @@ class KeyReader:
             return None
         ch = self._stdin.read(1)
         if ch == "\x1b":
-            more, _, _ = select.select([self._stdin], [], [], 0.02)
-            if more:
-                return _POSIX_ARROWS.get(self._stdin.read(2), ch)
+            seq = ""
+            while not _vt_complete(seq):
+                more, _, _ = select.select([self._stdin], [], [], 0.03)
+                if not more:
+                    break
+                seq += self._stdin.read(1)
+            return _VT_KEYS.get(seq, ch) if seq else ch
         return ch
+
+
+def _vt_complete(seq: str) -> bool:
+    """True once `seq` (the bytes after ESC) forms a whole key sequence we can map or reject."""
+    if len(seq) < 2:
+        return False
+    if seq[0] in "[O" and seq[1].isdigit():
+        return seq.endswith("~") or len(seq) >= 4
+    return True
 
 
 _GLYPH_PROBE = "\u26a1\u2713\u2715\u2588\u25b6\u2500\u25d0"
@@ -1062,7 +1373,7 @@ def _make_console(file: Any = None) -> Console:
 
 
 def _apply_key(key: str, selected_idx: int, tab_idx: int, task_count: int) -> tuple[int, int, bool]:
-    """Return updated `(selected_idx, tab_idx, should_quit)` for one keypress."""
+    """Return updated `(selected_idx, tab_idx, should_quit)` for one navigation keypress."""
     if key in ("q", "Q", "\x03"):
         return selected_idx, tab_idx, True
     if key in ("j", "DOWN") and task_count > 0:
@@ -1073,9 +1384,66 @@ def _apply_key(key: str, selected_idx: int, tab_idx: int, task_count: int) -> tu
         return selected_idx, (tab_idx + 1) % len(INSPECTOR_TABS), False
     if key in ("h", "LEFT"):
         return selected_idx, (tab_idx - 1) % len(INSPECTOR_TABS), False
-    if key in ("1", "2", "3", "4"):
+    if len(key) == 1 and key.isdigit() and 1 <= int(key) <= len(INSPECTOR_TABS):
         return selected_idx, int(key) - 1, False
     return selected_idx, tab_idx, False
+
+
+_SCROLL_END = 10**9
+
+
+@dataclass
+class ViewState:
+    """Interactive state of the dashboard: selection, view, scroll offset and help overlay."""
+
+    selected: int = 0
+    tab: int = 0
+    scroll: int = 0
+    show_help: bool = False
+
+    def apply(self, key: str, task_count: int, page: int = 10) -> bool:
+        """Apply one keypress; returns True when the user asked to quit."""
+        if key == "?":
+            self.show_help = not self.show_help
+            self.scroll = 0
+            return False
+        if key == "\x1b":
+            self.show_help = False
+            return False
+        page = max(1, page)
+        scroll_keys = {
+            "PGDN": self.scroll + page,
+            " ": self.scroll + page,
+            "PGUP": self.scroll - page,
+            "b": self.scroll - page,
+            "J": self.scroll + 1,
+            "K": self.scroll - 1,
+            "HOME": 0,
+            "g": 0,
+            "END": _SCROLL_END,
+            "G": _SCROLL_END,
+        }
+        if key in scroll_keys:
+            self.scroll = max(0, scroll_keys[key])
+            return False
+        selected, tab, quit_now = _apply_key(key, self.selected, self.tab, task_count)
+        if (selected, tab) != (self.selected, self.tab):
+            self.scroll = 0
+            self.show_help = False
+        self.selected, self.tab = selected, tab
+        return quit_now
+
+    def clamp(self, scroll_info: dict[str, int]) -> None:
+        if "max_scroll" in scroll_info:
+            self.scroll = min(self.scroll, scroll_info["max_scroll"])
+
+
+def _initial_selection(snap: RunSnapshot, task_slug: str | None) -> int:
+    if task_slug:
+        for i, t in enumerate(snap.tasks):
+            if t.slug == task_slug:
+                return i
+    return 0
 
 
 def render_once(
@@ -1089,17 +1457,11 @@ def render_once(
     """Render one full unclipped dashboard snapshot to `console`."""
     target_console = console or _make_console()
     snap = load_run_snapshot(run_dir)
-    selected_idx = 0
-    if task_slug:
-        for i, t in enumerate(snap.tasks):
-            if t.slug == task_slug:
-                selected_idx = i
-                break
     width = target_console.width or 140
     target_console.print(
         build_dashboard(
             snap,
-            selected_index=selected_idx,
+            selected_index=_initial_selection(snap, task_slug),
             active_tab=tab,
             logs=logs,
             live_mode=False,
@@ -1125,71 +1487,58 @@ def watch_run(
         return 0
 
     snap = load_run_snapshot(run_dir)
-    selected_idx = 0
-    if task_slug:
-        for i, t in enumerate(snap.tasks):
-            if t.slug == task_slug:
-                selected_idx = i
-                break
-    tab_idx = INSPECTOR_TABS.index(tab) if tab in INSPECTOR_TABS else 0
-
+    state = ViewState(
+        selected=_initial_selection(snap, task_slug),
+        tab=INSPECTOR_TABS.index(tab) if tab in INSPECTOR_TABS else 0,
+    )
+    scroll_info: dict[str, int] = {}
     spinner_idx = 0
-    with keys:
-        with Live(
-            build_dashboard(
-                snap,
-                selected_index=selected_idx,
-                active_tab=INSPECTOR_TABS[tab_idx],
-                live_mode=True,
-                interactive=True,
-                spinner_idx=spinner_idx,
-                width=console.size.width,
-            ),
-            console=console,
-            screen=True,
-            auto_refresh=False,
-        ) as live:
-            last_poll = time.monotonic()
-            while True:
-                key = keys.read()
-                changed = False
-                if key is not None:
-                    selected_idx, tab_idx, quit_now = _apply_key(
-                        key, selected_idx, tab_idx, len(snap.tasks)
-                    )
-                    if quit_now:
-                        break
-                    changed = True
-                    if key in ("r", "R"):
-                        snap = load_run_snapshot(run_dir)
-                        last_poll = time.monotonic()
-                now = time.monotonic()
-                if now - last_poll >= refresh_seconds:
+
+    def frame() -> RenderableType:
+        return build_dashboard(
+            snap,
+            selected_index=state.selected,
+            active_tab=INSPECTOR_TABS[state.tab],
+            live_mode=True,
+            interactive=True,
+            spinner_idx=spinner_idx,
+            width=console.size.width,
+            height=console.size.height,
+            scroll=state.scroll,
+            show_help=state.show_help,
+            scroll_info=scroll_info,
+        )
+
+    with keys, Live(frame(), console=console, screen=True, auto_refresh=False) as live:
+        state.clamp(scroll_info)
+        last_poll = time.monotonic()
+        while True:
+            key = keys.read()
+            changed = False
+            if key is not None:
+                if state.apply(key, len(snap.tasks), scroll_info.get("page", 10)):
+                    break
+                changed = True
+                if key in ("r", "R"):
                     snap = load_run_snapshot(run_dir)
-                    spinner_idx += 1
-                    last_poll = now
-                    changed = True
-                if changed:
-                    live.update(
-                        build_dashboard(
-                            snap,
-                            selected_index=selected_idx,
-                            active_tab=INSPECTOR_TABS[tab_idx],
-                            live_mode=True,
-                            interactive=True,
-                            spinner_idx=spinner_idx,
-                            width=console.size.width,
-                        ),
-                        refresh=True,
-                    )
-                time.sleep(0.05)
+                    last_poll = time.monotonic()
+            now = time.monotonic()
+            if now - last_poll >= refresh_seconds:
+                snap = load_run_snapshot(run_dir)
+                spinner_idx += 1
+                last_poll = now
+                changed = True
+            if changed:
+                live.update(frame(), refresh=True)
+                state.clamp(scroll_info)
+            time.sleep(0.03)
     return 0
 
 
 class _LogCapture(io.TextIOBase):
-    """Thread-safe stream tee capturing recent lines for the live TUI log tab."""
+    """Thread-safe stream tee capturing recent lines for the live TUI log view."""
 
-    def __init__(self, maxlen: int = 80) -> None:
+    def __init__(self, maxlen: int = 500) -> None:
         self._lock = threading.Lock()
         self._lines: deque[str] = deque(maxlen=maxlen)
         self._partial = ""
@@ -1235,52 +1584,43 @@ def run_with_tui(run_dir: Path, work_fn: Callable[[], int]) -> int:
     worker = threading.Thread(target=_runner, daemon=True)
     worker.start()
 
-    selected_idx = 0
-    tab_idx = 3  # Start on "4 Guards & Logs" so live activity lines are visible immediately.
+    # Start on the log view so live activity is visible immediately.
+    state = ViewState(tab=INSPECTOR_TABS.index("log"))
+    scroll_info: dict[str, int] = {}
     spinner_idx = 0
     keys = KeyReader()
     has_tty_in = keys.available
+    snap = load_run_snapshot(run_dir)
 
-    with keys:
-        snap = load_run_snapshot(run_dir)
-        with Live(
-            build_dashboard(
-                snap,
-                selected_index=selected_idx,
-                active_tab=INSPECTOR_TABS[tab_idx],
-                logs=capture.snapshot(),
-                live_mode=True,
-                interactive=has_tty_in,
-                spinner_idx=spinner_idx,
-                width=tui_console.size.width,
-            ),
-            console=tui_console,
-            screen=True,
-            auto_refresh=False,
-        ) as live:
-            while worker.is_alive():
-                if has_tty_in:
+    def frame() -> RenderableType:
+        return build_dashboard(
+            snap,
+            selected_index=state.selected,
+            active_tab=INSPECTOR_TABS[state.tab],
+            logs=capture.snapshot(),
+            live_mode=True,
+            interactive=has_tty_in,
+            spinner_idx=spinner_idx,
+            width=tui_console.size.width,
+            height=tui_console.size.height,
+            scroll=state.scroll,
+            show_help=state.show_help,
+            pipeline_running=True,
+            scroll_info=scroll_info,
+        )
+
+    with keys, Live(frame(), console=tui_console, screen=True, auto_refresh=False) as live:
+        while worker.is_alive():
+            if has_tty_in:
+                key = keys.read()
+                while key is not None:
+                    state.apply(key, len(snap.tasks), scroll_info.get("page", 10))
                     key = keys.read()
-                    if key is not None:
-                        selected_idx, tab_idx, _ = _apply_key(
-                            key, selected_idx, tab_idx, len(snap.tasks)
-                        )
-                snap = load_run_snapshot(run_dir)
-                spinner_idx += 1
-                live.update(
-                    build_dashboard(
-                        snap,
-                        selected_index=selected_idx,
-                        active_tab=INSPECTOR_TABS[tab_idx],
-                        logs=capture.snapshot(),
-                        live_mode=True,
-                        interactive=has_tty_in,
-                        spinner_idx=spinner_idx,
-                        width=tui_console.size.width,
-                    ),
-                    refresh=True,
-                )
-                time.sleep(0.2)
+            snap = load_run_snapshot(run_dir)
+            spinner_idx += 1
+            live.update(frame(), refresh=True)
+            state.clamp(scroll_info)
+            time.sleep(0.2)
 
     worker.join()
     if result_box["exc"] is not None:
