@@ -8,10 +8,14 @@ from pathlib import Path
 
 from rich.console import Console
 
+from task_factory import tui
 from task_factory.cli import build_parser, main
 from task_factory.harbor.package import HarborTaskSpec, write_harbor_package
 from task_factory.tui import (
     INSPECTOR_TABS,
+    KeyReader,
+    _apply_key,
+    _make_console,
     build_dashboard,
     extract_patch_from_solve_sh,
     load_run_snapshot,
@@ -217,3 +221,78 @@ def test_cli_tui_subcommand_and_run_tui_flag(tmp_path: Path, monkeypatch, make_r
     rc = main(["run", "--repo", str(repos.clone), "--commit", repos.base_commit, "--n", "1", "--out", str(resumed), "--resume", "--tui"])
     assert rc == 0
     assert json.loads((resumed / "run_summary.json").read_text())["validated"] == ["new-opt"]
+
+
+class _FakeTTY(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+class _FakeMsvcrt:
+    """Stand-in for Windows `msvcrt` that replays a queue of wide characters."""
+
+    def __init__(self, chars: str) -> None:
+        self._chars = list(chars)
+
+    def kbhit(self) -> bool:
+        return bool(self._chars)
+
+    def getwch(self) -> str:
+        return self._chars.pop(0)
+
+
+def test_key_reader_unavailable_when_stdin_is_not_a_tty() -> None:
+    reader = KeyReader(stdin=io.StringIO("j"))
+    assert reader.available is False
+    with reader:
+        assert reader.read() is None
+
+
+def test_key_reader_windows_maps_plain_keys_and_arrows(monkeypatch) -> None:
+    # 'j', Tab, then Up/Down/Right/Left as Windows console scan codes ('\xe0' / '\x00' prefixes).
+    fake = _FakeMsvcrt("j\t\xe0H\xe0P\x00M\x00K")
+    monkeypatch.setattr(tui, "msvcrt", fake)
+    reader = KeyReader(stdin=_FakeTTY())
+    assert reader.backend == "msvcrt"
+    with reader:
+        keys = [reader.read() for _ in range(6)]
+        assert reader.read() is None  # queue drained, non-blocking
+    assert keys == ["j", "\t", "UP", "DOWN", "RIGHT", "LEFT"]
+    # The mapped keys drive the same navigation as on POSIX.
+    sel, tab, quit_now = _apply_key("DOWN", 0, 0, 3)
+    assert (sel, tab, quit_now) == (1, 0, False)
+
+
+def test_key_reader_windows_vt_escape_sequence(monkeypatch) -> None:
+    monkeypatch.setattr(tui, "msvcrt", _FakeMsvcrt("\x1b[A"))
+    with KeyReader(stdin=_FakeTTY()) as reader:
+        assert reader.read() == "UP"
+
+
+def test_key_reader_prefers_termios_on_posix(monkeypatch) -> None:
+    monkeypatch.setattr(tui, "msvcrt", None)
+    monkeypatch.setattr(tui, "termios", object())
+    monkeypatch.setattr(tui, "tty", object())
+    assert KeyReader(stdin=_FakeTTY()).backend == "termios"
+
+
+def test_make_console_survives_legacy_codepage_pipe(tmp_path: Path) -> None:
+    # A non-UTF-8 pipe/file (e.g. cp1252 on Windows) used to raise UnicodeEncodeError.
+    target = tmp_path / "out.txt"
+    with open(target, "w", encoding="cp1252") as stream:
+        console = _make_console(stream)
+        console.print("⚡ ✓ █ snapshot")
+    assert "⚡" in target.read_text(encoding="utf-8")
+
+
+def test_make_console_replaces_glyphs_on_legacy_codepage_tty(tmp_path: Path) -> None:
+    class _Cp1252TTY(io.TextIOWrapper):
+        def isatty(self) -> bool:
+            return True
+
+    raw = open(tmp_path / "tty.txt", "wb")
+    stream = _Cp1252TTY(raw, encoding="cp1252")
+    _make_console(stream)
+    assert stream.errors == "replace"
+    stream.write("⚡ ok\n")  # must not raise
+    stream.close()

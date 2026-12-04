@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import importlib
 import io
 import json
 import re
@@ -28,12 +29,20 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
-try:
-    import termios
-    import tty
-except ImportError:  # pragma: no cover - non-POSIX fallback
-    termios = None  # type: ignore[assignment]
-    tty = None  # type: ignore[assignment]
+
+def _optional_module(name: str) -> Any:
+    """Import a platform-specific module, or None where it does not exist."""
+    try:
+        return importlib.import_module(name)
+    except ImportError:
+        return None
+
+
+# POSIX key input uses termios/tty; Windows uses msvcrt. Typed as Any so mypy
+# accepts both code paths on every platform.
+termios: Any = _optional_module("termios")
+tty: Any = _optional_module("tty")
+msvcrt: Any = _optional_module("msvcrt")
 
 
 INSPECTOR_TABS: tuple[str, ...] = ("spec", "diff", "tests", "guards")
@@ -906,20 +915,115 @@ def build_dashboard(
     return layout
 
 
-def _read_key_nonblocking() -> str | None:
-    """Read a single keypress (including ANSI arrow escapes) if available on stdin."""
-    if not sys.stdin.isatty():
+# Windows console scan codes that follow a '\x00' / '\xe0' prefix for arrow keys.
+_WIN_ARROWS: dict[str, str] = {"H": "UP", "P": "DOWN", "M": "RIGHT", "K": "LEFT"}
+_POSIX_ARROWS: dict[str, str] = {"[A": "UP", "[B": "DOWN", "[C": "RIGHT", "[D": "LEFT"}
+
+
+class KeyReader:
+    """Non-blocking single-key reader for POSIX (termios cbreak) and Windows (msvcrt).
+
+    Use as a context manager. `available` is False when stdin is not an
+    interactive console, in which case `read()` always returns None.
+    """
+
+    def __init__(self, stdin: Any = None) -> None:
+        self._stdin = stdin if stdin is not None else sys.stdin
+        self._fd = -1
+        self._old_settings: Any = None
+        self.backend: str | None = None
+        try:
+            is_tty = bool(self._stdin.isatty())
+        except (AttributeError, ValueError):
+            is_tty = False
+        if not is_tty:
+            return
+        if msvcrt is not None:
+            self.backend = "msvcrt"
+        elif termios is not None and tty is not None:
+            self.backend = "termios"
+
+    @property
+    def available(self) -> bool:
+        return self.backend is not None
+
+    def __enter__(self) -> KeyReader:
+        if self.backend == "termios":
+            try:
+                self._fd = self._stdin.fileno()
+                self._old_settings = termios.tcgetattr(self._fd)
+                tty.setcbreak(self._fd)
+            except (OSError, ValueError, termios.error):
+                self.backend = None
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        if self._old_settings is not None:
+            termios.tcsetattr(self._fd, termios.TCSADRAIN, self._old_settings)
+            self._old_settings = None
+
+    def read(self) -> str | None:
+        if self.backend == "msvcrt":
+            return self._read_msvcrt()
+        if self.backend == "termios":
+            return self._read_termios()
         return None
-    ready, _, _ = select.select([sys.stdin], [], [], 0.0)
-    if not ready:
-        return None
-    ch = sys.stdin.read(1)
-    if ch == "\x1b":
-        more, _, _ = select.select([sys.stdin], [], [], 0.02)
-        if more:
-            seq = sys.stdin.read(2)
-            return {"[A": "UP", "[B": "DOWN", "[C": "RIGHT", "[D": "LEFT"}.get(seq, ch)
-    return ch
+
+    def _read_msvcrt(self) -> str | None:
+        if not msvcrt.kbhit():
+            return None
+        ch = msvcrt.getwch()
+        if ch in ("\x00", "\xe0"):
+            return _WIN_ARROWS.get(msvcrt.getwch())
+        if ch == "\x1b":  # VT input mode can deliver ANSI arrow sequences on Windows too.
+            seq = ""
+            deadline = time.monotonic() + 0.02
+            while len(seq) < 2 and time.monotonic() < deadline:
+                if msvcrt.kbhit():
+                    seq += msvcrt.getwch()
+            return _POSIX_ARROWS.get(seq, ch) if seq else ch
+        return ch
+
+    def _read_termios(self) -> str | None:
+        ready, _, _ = select.select([self._stdin], [], [], 0.0)
+        if not ready:
+            return None
+        ch = self._stdin.read(1)
+        if ch == "\x1b":
+            more, _, _ = select.select([self._stdin], [], [], 0.02)
+            if more:
+                return _POSIX_ARROWS.get(self._stdin.read(2), ch)
+        return ch
+
+
+_GLYPH_PROBE = "\u26a1\u2713\u2715\u2588\u25b6\u2500\u25d0"
+
+
+def _make_console(file: Any = None) -> Console:
+    """Rich console that cannot crash on a stream whose encoding lacks the TUI glyphs.
+
+    Pipes and files are switched to UTF-8; a console stuck on a legacy code page
+    (e.g. cp1252) replaces unencodable glyphs instead of raising.
+    """
+    stream = file if file is not None else sys.stdout
+    encoding = getattr(stream, "encoding", None) or "utf-8"
+    try:
+        _GLYPH_PROBE.encode(encoding)
+    except (UnicodeEncodeError, LookupError):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                is_tty = bool(stream.isatty())
+            except (AttributeError, ValueError):
+                is_tty = False
+            try:
+                if is_tty:
+                    reconfigure(errors="replace")
+                else:
+                    reconfigure(encoding="utf-8")
+            except (OSError, ValueError):
+                pass
+    return Console(file=file)
 
 
 def _apply_key(key: str, selected_idx: int, tab_idx: int, task_count: int) -> tuple[int, int, bool]:
@@ -948,7 +1052,7 @@ def render_once(
     console: Console | None = None,
 ) -> None:
     """Render one full unclipped dashboard snapshot to `console`."""
-    target_console = console or Console()
+    target_console = console or _make_console()
     snap = load_run_snapshot(run_dir)
     selected_idx = 0
     if task_slug:
@@ -979,8 +1083,9 @@ def watch_run(
     refresh_seconds: float = 0.25,
 ) -> int:
     """Watch a factory run directory interactively in an alternate-screen Rich Live view."""
-    console = Console()
-    if not sys.stdout.isatty() or not sys.stdin.isatty() or termios is None or tty is None:
+    console = _make_console()
+    keys = KeyReader()
+    if not sys.stdout.isatty() or not keys.available:
         render_once(run_dir, tab=tab, task_slug=task_slug, console=console)
         return 0
 
@@ -993,11 +1098,8 @@ def watch_run(
                 break
     tab_idx = INSPECTOR_TABS.index(tab) if tab in INSPECTOR_TABS else 0
 
-    fd = sys.stdin.fileno()
-    old_settings = termios.tcgetattr(fd)
     spinner_idx = 0
-    try:
-        tty.setcbreak(fd)
+    with keys:
         with Live(
             build_dashboard(
                 snap,
@@ -1014,7 +1116,7 @@ def watch_run(
         ) as live:
             last_poll = time.monotonic()
             while True:
-                key = _read_key_nonblocking()
+                key = keys.read()
                 changed = False
                 if key is not None:
                     selected_idx, tab_idx, quit_now = _apply_key(
@@ -1046,8 +1148,6 @@ def watch_run(
                         refresh=True,
                     )
                 time.sleep(0.05)
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
     return 0
 
 
@@ -1086,7 +1186,7 @@ def run_with_tui(run_dir: Path, work_fn: Callable[[], int]) -> int:
         return work_fn()
 
     orig_stdout = sys.stdout
-    tui_console = Console(file=orig_stdout)
+    tui_console = _make_console(orig_stdout)
     capture = _LogCapture()
     result_box: dict[str, Any] = {"rc": 1, "exc": None}
 
@@ -1103,13 +1203,10 @@ def run_with_tui(run_dir: Path, work_fn: Callable[[], int]) -> int:
     selected_idx = 0
     tab_idx = 3  # Start on "4 Guards & Logs" so live activity lines are visible immediately.
     spinner_idx = 0
-    has_tty_in = sys.stdin.isatty() and termios is not None and tty is not None
-    fd = sys.stdin.fileno() if has_tty_in else -1
-    old_settings = termios.tcgetattr(fd) if has_tty_in and termios is not None else None
+    keys = KeyReader()
+    has_tty_in = keys.available
 
-    try:
-        if has_tty_in and tty is not None:
-            tty.setcbreak(fd)
+    with keys:
         snap = load_run_snapshot(run_dir)
         with Live(
             build_dashboard(
@@ -1128,7 +1225,7 @@ def run_with_tui(run_dir: Path, work_fn: Callable[[], int]) -> int:
         ) as live:
             while worker.is_alive():
                 if has_tty_in:
-                    key = _read_key_nonblocking()
+                    key = keys.read()
                     if key is not None:
                         selected_idx, tab_idx, _ = _apply_key(
                             key, selected_idx, tab_idx, len(snap.tasks)
@@ -1149,9 +1246,6 @@ def run_with_tui(run_dir: Path, work_fn: Callable[[], int]) -> int:
                     refresh=True,
                 )
                 time.sleep(0.2)
-    finally:
-        if old_settings is not None and termios is not None:
-            termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
 
     worker.join()
     if result_box["exc"] is not None:
