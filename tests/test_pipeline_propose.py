@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from task_factory.cli import main
 from task_factory.propose.guards import (
     NoveltyUnavailable,
     build_novelty_corpus,
@@ -148,3 +149,37 @@ def test_select_diverse_proposals_enforces_buckets_and_logs_rejections(make_repo
     assert len(rejected) == 2
     logged = json.loads(rej_path.read_text())
     assert {r["gate"] for r in logged} == {"G7_novelty", "G8_variation"}
+
+
+def test_cli_run_aborts_when_novelty_corpus_unavailable(tmp_path: Path, monkeypatch) -> None:
+    repo = tmp_path / "plain"
+    (repo / "src" / "click").mkdir(parents=True)
+    (repo / "src" / "click" / "core.py").write_text("x = 1\n")
+    out = tmp_path / "run"
+    (out / "profile").mkdir(parents=True)
+    (out / "profile" / "pass_to_pass.json").write_text("[]")
+    monkeypatch.setenv("MODEL_NAME", "test-model")
+    rc = main(["run", "--repo", str(repo), "--commit", "a" * 40, "--n", "1", "--out", str(out), "--resume"])
+    assert rc == 1
+    assert not (out / "proposals.json").exists()
+
+
+def test_cli_run_writes_novelty_corpus_metadata(make_repos, tmp_path: Path, monkeypatch) -> None:
+    repos = make_repos({"src/click/core.py": "class Command:\n    pass\n"})
+    prop = _make_prop("new-opt", "new_rule", "new_opt", "Add new option").model_dump()
+    out = tmp_path / "run"
+    (out / "profile").mkdir(parents=True)
+    (out / "evidence").mkdir(parents=True)
+    (out / "profile" / "pass_to_pass.json").write_text("[]")
+    (out / "proposals.json").write_text(json.dumps([prop]))
+    (out / "selected_proposals.json").write_text(json.dumps([prop]))
+    (out / "evidence" / "new-opt.json").write_text(
+        json.dumps({"task_name": "new-opt", "base_commit": repos.base_commit, "valid": True, "gates": []})
+    )
+    monkeypatch.setenv("MODEL_NAME", "test-model")
+    argv = ["run", "--repo", str(repos.clone), "--commit", repos.base_commit, "--n", "1", "--out", str(out)]
+    assert main([*argv, "--resume"]) == 0
+    meta = json.loads((out / "novelty_corpus.json").read_text())
+    assert meta["upstream_ref"] == "origin/main"
+    assert meta["base_commit"] == repos.base_commit
+    assert meta["upstream_sha"] == repos.base_commit
