@@ -27,11 +27,30 @@ class HarborTaskSpec:
     keywords: list[str] = field(default_factory=lambda: ["python", "click", "feature"])
     author_name: str = "Innodata Task Factory"
     python_version: str = "3.13"
+    difficulty: str = "medium"
+    category: str = "feature"
+    tags: list[str] = field(default_factory=lambda: ["python", "feature"])
+
+
+def infer_difficulty(patch_diff: str, f2p_count: int = 0) -> str:
+    """Heuristically classify task difficulty from diff size and test count."""
+    changed = sum(
+        1
+        for line in patch_diff.splitlines()
+        if (line.startswith("+") or line.startswith("-")) and not line.startswith(("+++", "---"))
+    )
+    if changed <= 15 and f2p_count <= 5:
+        return "easy"
+    if changed >= 45:
+        return "hard"
+    return "medium"
 
 
 def render_task_toml(spec: HarborTaskSpec) -> str:
     """Render a Harbor schema_version 1.4 task.toml."""
-    kw_json = json.dumps(spec.keywords)
+    merged_keywords = list(dict.fromkeys([*spec.keywords, spec.category, *spec.tags]))
+    kw_json = json.dumps(merged_keywords)
+    tags_json = json.dumps(list(dict.fromkeys(spec.tags)))
     desc_escaped = json.dumps(spec.description)
     return f"""schema_version = "1.4"
 artifacts = []
@@ -49,6 +68,9 @@ name = {json.dumps(spec.author_name)}
 repository = {json.dumps(spec.repository)}
 base_commit = {json.dumps(spec.base_commit)}
 license = {json.dumps(spec.license_spdx)}
+difficulty = {json.dumps(spec.difficulty)}
+category = {json.dumps(spec.category)}
+tags = {tags_json}
 
 [verifier]
 timeout_sec = 600.0

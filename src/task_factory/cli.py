@@ -18,7 +18,7 @@ from task_factory.gates.flakiness import check_flakiness
 from task_factory.gates.hygiene import check_hygiene
 from task_factory.gates.mutation import run_mutation_gate
 from task_factory.gates.solvability import check_alternative_solution_gate, check_solvability_gate
-from task_factory.harbor.package import HarborTaskSpec, render_solve_sh, write_harbor_package
+from task_factory.harbor.package import HarborTaskSpec, infer_difficulty, render_solve_sh, write_harbor_package
 from task_factory.harness.runner import validate_task_package
 from task_factory.llm.cache import CachingBackend, ReplayMiss, replay_config
 from task_factory.llm.client import ChatBackend, LLMCallRecord, LLMConfig, OpenAIChatBackend, model_family
@@ -360,6 +360,9 @@ def _dispatch(args: argparse.Namespace) -> int:
                         feature_test_code=authored.feature_test_code,
                         fail_to_pass=authored.fail_to_pass,
                         pass_to_pass=pass_to_pass,
+                        difficulty=infer_difficulty(authored.patch_diff, len(authored.fail_to_pass)),
+                        category=prop.bucket,
+                        tags=["python", "click", prop.bucket],
                     ),
                     task_dir,
                 )

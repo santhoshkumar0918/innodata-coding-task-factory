@@ -51,6 +51,10 @@ def test_write_harbor_package_valid_and_hygienic(tmp_path: Path) -> None:
     # Validate against Harbor 0.25.0 TaskConfig schema
     cfg = TaskConfig.model_validate_toml((out / "task.toml").read_text())
     assert cfg.metadata["base_commit"] == spec.base_commit
+    assert cfg.metadata["difficulty"] == spec.difficulty
+    assert cfg.metadata["category"] == spec.category
+    assert cfg.metadata["tags"] == spec.tags
+    assert set(spec.tags).issubset(set(cfg.task.keywords))
 
     dockerfile_text = (out / "environment" / "Dockerfile").read_text()
     assert "tests/" not in dockerfile_text
