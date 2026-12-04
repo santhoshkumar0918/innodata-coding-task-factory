@@ -45,7 +45,7 @@ flowchart LR
 
 ## 3. Detailed Technical Architecture
 
-The factory is a **7-stage, fail-closed pipeline** written in **Python 3.11+**. Every stage writes structured JSON artifacts to a run directory (`runs/<run-id>/`) so runs are inspectable, resumable, and auditable. If any validation gate errors or cannot run, the candidate task is **rejected** (fail closed) and logged with the reason.
+The factory is a **7-stage, fail-closed pipeline** written in **Python 3.12+**. Every stage writes structured JSON artifacts to a run directory (`runs/<run-id>/`) so runs are inspectable, resumable, and auditable. If any validation gate errors or cannot run, the candidate task is **rejected** (fail closed) and logged with the reason.
 
 ### Stage-by-Stage Breakdown
 
@@ -63,7 +63,7 @@ The factory is a **7-stage, fail-closed pipeline** written in **Python 3.11+**. 
    - Each proposal specifies: behaviour, rules, interactions with existing features, touched modules, and variation bucket.
 
 4. **Stage 4 — Novelty & Variation Guard (`propose/`)**
-   - **Not-upstream check (fail closed):** Searches `repos/click` at `base_commit` and upstream `pallets/click` code/changelog to reject any candidate whose flags, APIs, or behaviour already exist.
+   - **Not-upstream check:** Rejects any candidate whose proposed new symbols already appear (word-boundary match) in `src/` or `CHANGES.md` at `base_commit`, or in upstream commit messages (`git log <base>..origin/main`) when `origin/main` is available locally. Behaviour-level duplicates under a different name are not detected; see `TECH_DOC.md`.
    - **Variation check:** Buckets candidates across 5 distinct categories:
      1. New rule / option behaviour
      2. Feature interaction (e.g., groups, contexts, callbacks)
@@ -81,8 +81,8 @@ The factory is a **7-stage, fail-closed pipeline** written in **Python 3.11+**. 
    - **G0 Baseline:** 3x green suite at `base_commit`.
    - **G1 Nop:** `harbor run -a nop` gives `0.0` **because feature tests fail while all regression tests pass** (inspects logs, not just the number).
    - **G2 Oracle:** `harbor run -a oracle` gives `1.0` (all feature + regression tests pass).
-   - **G3 Mutation:** Runs `mutmut` inside Docker scoped to the reference diff; feature tests must kill >= 70% of non-equivalent mutants (cache reset between runs).
-   - **G4 Spec-Test Alignment:** A second-family judge model checks that every test assertion is derivable from `instruction.md` and every numbered requirement has test coverage.
+   - **G3 Mutation:** Built-in diff-scoped mutator (`gates/mutation.py`): applies single-line operator/boolean swaps (`==`/`!=`, `is None`/`is not None`, `in`/`not in`, `True`/`False`) to lines added by the reference patch, up to 15 mutants per file, and runs the feature tests inside Docker; feature tests must kill >= 70% of mutants.
+   - **G4 Spec-Test Alignment:** Structural check that `instruction.md` has numbered requirements and `tests/test_feature.py` has `test_*` functions. An optional LLM judge (checks every requirement is tested and no test asserts unstated behaviour) runs only when a model backend is passed; `factory validate` does not currently pass one.
    - **G5 Flakiness:** Repeats `nop` and `oracle` **3 times**; outcomes must be identical.
    - **G6 Leakage & Hygiene:** Scans `instruction.md` for leaked code/test names; verifies `environment/Dockerfile` never copies `tests/` or `solution/`, strips future git history, and runs tests with `network_mode = "none"`.
    - **G7 Novelty** & **G8 Variation:** Verified from Stage 4.
@@ -107,7 +107,7 @@ flowchart TD
     S4 -->|"5 Distinct Candidates"| S5["Stage 5: Spec-First Authoring\n1. instruction.md -> 2. tests from spec -> 3. solve.sh patch"]
     S5 --> G1["G1 Nop + G2 Oracle\n(Harbor Docker Runs)"]
     G1 -->|"Wrong 0.0 / Crash / Fail"| Reject
-    G1 -->|"nop=0.0 (F2P fail, P2P pass)\noracle=1.0"| G3["G3 Mutation (mutmut >= 70%)\nG4 Spec Alignment\nG5 3x Flake + G6 Hygiene"]
+    G1 -->|"nop=0.0 (F2P fail, P2P pass)\noracle=1.0"| G3["G3 Mutation (diff-scoped >= 70%)\nG4 Spec Alignment\nG5 3x Flake + G6 Hygiene"]
     G3 -->|"Any Gate Fails"| Reject
     G3 -->|"All Gates Pass"| S7["Stage 7: Package & Evidence Report\n(5 Harbor Packages + JSON Logs)"]
 ```
@@ -166,7 +166,7 @@ sequenceDiagram
 
 ## 5. Key Engineering Decisions
 
-- **Target Repo (`pallets/click` @ `8.5.1`, `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`):** Pure Python (identical on Mac `arm64` and Linux `x86_64`), fast `pytest` suite (`2433 passed` verified 3/3 times with 0 flaky tests), BSD-3-Clause licence, and mature `mutmut` support.
+- **Target Repo (`pallets/click` @ `8.5.1`, `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`):** Pure Python (identical on Mac `arm64` and Linux `x86_64`), fast `pytest` suite (`2433 passed` verified 3/3 times with 0 flaky tests), BSD-3-Clause licence, and a small pure-Python diff that suits line-level mutation testing.
 - **Provider-Agnostic LLM Layer (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `MODEL_NAME`):** Works with both local **Ollama** (with explicit `num_ctx`) and event-provided API keys without code changes or committing secrets.
 - **Codebase & `.workflows/` Ownership:**
 
@@ -180,4 +180,4 @@ flowchart LR
     Review --> Commit["git-commit-agent\n(atomic commit + ANCHOR.md)"]
 ```
 
-See [.workflows/AGENTS.md](file:///Users/santhoshkumar0918/Documents/hack/innodata/.workflows/AGENTS.md) for ownership rules and [.workflows/ANCHOR.md](file:///Users/santhoshkumar0918/Documents/hack/innodata/.workflows/ANCHOR.md) for current project state.
+See [.workflows/AGENTS.md](.workflows/AGENTS.md) for ownership rules and [.workflows/ANCHOR.md](.workflows/ANCHOR.md) for current project state. Submission-facing design notes and limitations are in [TECH_DOC.md](TECH_DOC.md).

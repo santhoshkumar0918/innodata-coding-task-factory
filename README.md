@@ -1,6 +1,6 @@
 # Innodata Coding Task Factory (Track 1)
 
-An automated **Coding Task Factory** that reads a pinned, unmodified open-source repository (`pallets/click`, release `8.5.1`) and generates **5 distinct, substantively different new-feature task packages** in **Harbor 0.25.x** format — each validated inside Docker with `nop` (`0.0`), `oracle` (`1.0`), repeatability reruns, and mutation testing.
+An automated **Coding Task Factory** that reads a pinned, unmodified open-source repository (`pallets/click`, release `8.5.1`) and generates **5 distinct, substantively different new-feature task packages** in **Harbor 0.25.x** format — each validated inside Docker with `nop` (`0.0`), `oracle` (`1.0`), repeatability reruns, and diff-scoped mutation testing.
 
 > For deep technical architecture and internal pipeline diagrams, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -12,10 +12,10 @@ AI coding benchmarks often fail because tasks are hand-written, leak git history
 This factory solves that automatically with a **spec-first, fail-closed pipeline**:
 
 - **New features only** — zero bug-fix tasks; every task starts from the unmodified `pallets/click` commit (`cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`).
-- **Guaranteed not upstream** — fail-closed novelty check rejects features that already exist at `base_commit` or upstream.
+- **Novelty check** — rejects candidates whose new symbols already appear in click's source or `CHANGES.md` at `base_commit`, or in upstream commit messages when `origin/main` is fetched locally (see [TECH_DOC.md](TECH_DOC.md#known-limitations) for what this does not catch).
 - **5 distinct tasks** — forced across 5 different change categories (new rule, feature interaction, output/formatting, validation/error semantics, configuration/defaults).
 - **Real Docker validation** — every task must pass Harbor `nop` (`0.0` *because* feature tests fail while regressions pass) and `oracle` (`1.0`), repeated 3x for zero flakiness.
-- **Mutation-tested** — `mutmut` mutates the reference patch inside Docker to prove the generated feature tests catch broken implementations.
+- **Mutation-tested** — a built-in diff-scoped mutator (operator/boolean swaps on lines added by the reference patch, run inside Docker) checks that the feature tests catch broken implementations (threshold `0.70`).
 - **Provider-agnostic LLM layer** — works with local **Ollama** or event-provided OpenAI-compatible API keys via environment variables (no hardcoded keys).
 
 ---
@@ -26,7 +26,7 @@ This factory solves that automatically with a **spec-first, fail-closed pipeline
 flowchart LR
     A["1. Clone & Setup\n(.venv + Docker)"] --> B["2. Run Factory\n(factory run --repo ... --n 5)"]
     B --> C["3. Automated Generation\n(Profile -> Map -> Propose -> Author)"]
-    C --> D["4. Fail-Closed Gates\n(nop=0.0, oracle=1.0, mutmut, 3x flake)"]
+    C --> D["4. Fail-Closed Gates\n(nop=0.0, oracle=1.0, mutation, 3x flake)"]
     D --> E["5. Inspect Output\n(5 Harbor Packages + Evidence JSON)"]
     E --> F["6. Verify with Harbor\n(harbor run -a nop / -a oracle)"]
 ```
@@ -36,7 +36,7 @@ flowchart LR
 ## Quick Start
 
 ### Prerequisites
-- Python **3.11+**
+- Python **3.12+** (`harbor==0.25.0` requires `>=3.12`)
 - **Git**
 - **Docker** (running daemon; `linux/amd64` tested for final submission)
 
@@ -44,7 +44,8 @@ flowchart LR
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -r requirements.lock   # pinned, cross-platform lockfile (uv pip compile --universal)
+pip install --no-deps -e .
 ```
 
 Verify Harbor and factory CLI:
@@ -62,7 +63,7 @@ export OPENAI_API_KEY="ollama"                       # or event-provided key
 export MODEL_NAME="qwen2.5-coder:14b"
 ```
 
-### 3. Run the Factory *(Pipeline in active build — Phase 0 complete)*
+### 3. Run the Factory
 ```bash
 factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --seed 42 --out runs/latest
 ```
@@ -95,7 +96,7 @@ Each generated task is a self-contained folder:
 ## Declared Tools & Repository Layout
 
 - **Target Repository:** `pallets/click` (`BSD-3-Clause`, pinned at tag `8.5.1` / `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`)
-- **Tooling:** Python `3.11+` (tested on `3.12.13` and container `3.13`), `harbor==0.25.0`, Docker (`29.9.0` on `linux/x86_64`), `pytest==9.2.0`, Python `ast`
+- **Tooling:** Python `3.12+` (tested on `3.12.13` and container `3.13`), `harbor==0.25.0`, Docker (`29.9.0` on `linux/x86_64`), `pytest==9.2.0`, Python `ast`
 - **Declared LLM Model (Phase 5 F-Run):** `gemini-flash-lite-latest` via Google AI Studio OpenAI-compatible free tier (`https://generativelanguage.googleapis.com/v1beta/openai/`)
 - **Repository Layout:**
   - `src/task_factory/` — factory CLI and pipeline modules
@@ -103,12 +104,14 @@ Each generated task is a self-contained folder:
   - `.agents/skills/` — workspace skills (`11` skills)
   - `.workflows/` — agentic workflow routing (`AGENTS.md`), live state (`ANCHOR.md`), subagents, and skills
   - `ARCHITECTURE.md` — full technical architecture and Mermaid diagrams
+  - `TECH_DOC.md` — submission technical document (design, models, variation strategy, known limitations)
+  - `requirements.lock` — pinned dependency lockfile
 
 ---
 
 ## Phase 5 & Phase 6 Validation Summary (`runs/final_5/`, `linux/x86_64`)
 
-Baseline: `2434` stable passing tests (3/3 runs, `0` flaky) and `17` modules / `367` symbols mapped via AST. From `15` proposed candidates (`4` rejected by `G8_variation`), all **5 distinct tasks** were authored across all 5 buckets and passed full Harbor CLI validation (`factory validate --with-mutation --with-flakiness`: `G1_nop`, `G2_oracle`, `G3_mutation`, `G4_spec_alignment`, `G5_flakiness` 3x, `G6_hygiene`) on `linux/x86_64`:
+Baseline: `2434` stable passing tests (3/3 runs, `0` flaky) and `17` modules / `367` symbols mapped via AST. From `15` proposed candidates (`4` rejected by `G8_variation`), all **5 distinct tasks** were authored across all 5 buckets and passed full Harbor CLI validation (`factory validate --with-mutation --with-flakiness`: `G1_nop`, `G2_oracle`, `G3_mutation`, `G4_spec_alignment` (structural check only, see below), `G5_flakiness` 3x, `G6_hygiene`) on `linux/x86_64`:
 
 | Task | Bucket | `G1 nop` | `G2 oracle` | `G3` Mutation | `G4` | `G5` 3x | `G6` |
 |---|---|---|---|---|---|---|---|
@@ -119,4 +122,5 @@ Baseline: `2434` stable passing tests (3/3 runs, `0` flaky) and `17` modules / `
 | `markdown-help-output-formatter` | `output_formatting` | `0.0` (P2P pass) | `1.0` (7/7) | `5/5` (`1.0000`) | Pass | Pass | Clean |
 
 - **Manual Fixes Applied & Documented:** See `runs/final_5/EVIDENCE_REPORT.md` Section 5 (fixed subclass ordering below `HelpFormatter` in `formatting.py`, `Option.__init__` `conflicts_with` handling, standalone `CliRunner` / `visible_prompt_func` test fixtures, `prompt_with_validation` export, and `G6` signature line-wrapping). Pipeline root causes were also fixed in `src/task_factory/author/author.py`, `src/task_factory/llm/client.py`, `src/task_factory/gates/mutation.py`, `src/task_factory/report/evidence.py`, and `src/task_factory/cli.py`.
+- **G4 note:** `factory validate` currently runs G4 without an LLM judge, so the `Pass` above means every task has numbered requirements and `test_*` functions; the model-based spec/test alignment judge exists in `gates/alignment.py` but was not invoked for these runs.
 - **Harbor Compose Note:** Running `harbor run` / `factory validate` on Arch/Omarchy requires `docker-compose` and `docker-buildx` alongside `docker`.
