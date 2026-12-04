@@ -68,7 +68,7 @@ def render_evidence_markdown(run_dir: Path) -> str:
         ]
     )
 
-    for ev_file, ev in zip(evidence_files, evidences):
+    for ev_file, ev in zip(evidence_files, evidences, strict=True):
         gate_bits = [
             f"{g['gate']}={'PASS' if g['passed'] else 'FAIL'}"
             for g in ev.get("gates", [])
