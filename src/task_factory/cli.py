@@ -23,8 +23,13 @@ from task_factory.llm.client import LLMCallRecord, LLMConfig, OpenAIChatBackend
 from task_factory.map.mapper import map_python_package
 from task_factory.profile.profiler import profile_repository
 from task_factory.propose.guards import check_novelty, select_diverse_proposals
-from task_factory.propose.proposer import propose_features
-from task_factory.report.evidence import GateRecord, TaskEvidence, write_task_evidence
+from task_factory.propose.proposer import FeatureProposal, propose_features
+from task_factory.report.evidence import (
+    GateRecord,
+    TaskEvidence,
+    write_evidence_report,
+    write_task_evidence,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -46,6 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--pytest-bin", default="pytest", help="Pytest executable for baseline.")
     run_parser.add_argument("--harbor-bin", default="harbor", help="Harbor executable.")
     run_parser.add_argument("--skip-profile", action="store_true", help="Reuse existing profile/pass_to_pass.json.")
+    run_parser.add_argument("--resume", action="store_true", help="Reuse persisted stage outputs in --out when available.")
 
     val_parser = subparsers.add_parser(
         "validate",
@@ -56,6 +62,13 @@ def build_parser() -> argparse.ArgumentParser:
     val_parser.add_argument("--harbor-bin", default="harbor", help="Path to harbor executable.")
     val_parser.add_argument("--with-mutation", action="store_true", help="Run G3 diff-scoped Docker mutation gate.")
     val_parser.add_argument("--with-flakiness", action="store_true", help="Run G5 3x nop/oracle repeatability gate.")
+
+    rep_parser = subparsers.add_parser(
+        "report",
+        help="Render a Markdown evidence report from a factory run directory.",
+    )
+    rep_parser.add_argument("--out", required=True, help="Run directory containing evidence/*.json.")
+    rep_parser.add_argument("--dest", default=None, help="Optional destination Markdown path (defaults to <out>/REPORT.md).")
 
     return parser
 
@@ -72,7 +85,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         # Stage 1: Profile
         p2p_path = out_dir / "profile" / "pass_to_pass.json"
-        if args.skip_profile and p2p_path.exists():
+        if (args.skip_profile or args.resume) and p2p_path.exists():
             pass_to_pass = json.loads(p2p_path.read_text())
         else:
             prof = profile_repository(
@@ -98,22 +111,42 @@ def main(argv: Sequence[str] | None = None) -> int:
         backend = OpenAIChatBackend(llm_cfg)
         llm_records: list[LLMCallRecord] = []
 
-        print(f"[Stage 3] Proposing candidates via {llm_cfg.model}...", flush=True)
-        proposals = propose_features(
-            repo_map=repo_map,
-            backend=backend,
-            config=llm_cfg,
-            count=max(args.n * 3, 12),
-            on_record=llm_records.append,
-        )
-        selected, rejected = select_diverse_proposals(
-            proposals=proposals,
-            repo_path=repo_path,
-            base_commit=args.commit,
-            target_count=args.n,
-            rejected_out_path=out_dir / "rejected_candidates.json",
-        )
-        print(f"[Stage 4] Selected {len(selected)} proposals ({len(rejected)} rejected).", flush=True)
+        proposals_path = out_dir / "proposals.json"
+        selected_path = out_dir / "selected_proposals.json"
+        rej_path = out_dir / "rejected_candidates.json"
+
+        if args.resume and proposals_path.exists():
+            proposals = [FeatureProposal(**d) for d in json.loads(proposals_path.read_text())]
+            print(f"[Stage 3] Resumed {len(proposals)} proposals from {proposals_path}", flush=True)
+        else:
+            print(f"[Stage 3] Proposing candidates via {llm_cfg.model}...", flush=True)
+            proposals = propose_features(
+                repo_map=repo_map,
+                backend=backend,
+                config=llm_cfg,
+                count=max(args.n * 3, 12),
+                on_record=llm_records.append,
+            )
+            proposals_path.write_text(
+                json.dumps([p.model_dump() for p in proposals], indent=2) + "\n"
+            )
+
+        if args.resume and selected_path.exists():
+            selected = [FeatureProposal(**d) for d in json.loads(selected_path.read_text())]
+            rejected = json.loads(rej_path.read_text()) if rej_path.exists() else []
+            print(f"[Stage 4] Resumed {len(selected)} selected proposals from {selected_path}", flush=True)
+        else:
+            selected, rejected = select_diverse_proposals(
+                proposals=proposals,
+                repo_path=repo_path,
+                base_commit=args.commit,
+                target_count=args.n,
+                rejected_out_path=rej_path,
+            )
+            selected_path.write_text(
+                json.dumps([p.model_dump() for p in selected], indent=2) + "\n"
+            )
+            print(f"[Stage 4] Selected {len(selected)} proposals ({len(rejected)} rejected).", flush=True)
 
         # Stage 5 & 6: Author + Package + Validate (with per-bucket fallback)
         selected_slugs = {p.task_slug for p in selected}
@@ -132,48 +165,65 @@ def main(argv: Sequence[str] | None = None) -> int:
         while idx < len(queue) and len(validated_tasks) < args.n:
             prop = queue[idx]
             idx += 1
-            print(f"[Stage 5] ({idx}/{len(queue)}) Authoring {prop.task_slug}...", flush=True)
-            try:
-                authored = author_task_spec_first(
-                    proposal=prop,
-                    repo_path=repo_path,
-                    base_commit=args.commit,
-                    backend=backend,
-                    config=llm_cfg,
-                    on_record=llm_records.append,
-                )
-            except Exception as exc:
-                print(f"[Stage 5] Authoring failed for {prop.task_slug}: {exc}", flush=True)
-                author_failures.append({"task_slug": prop.task_slug, "reason": str(exc)})
-                if prop.bucket not in used_fallback_buckets and fallbacks_by_bucket.get(prop.bucket):
-                    used_fallback_buckets.add(prop.bucket)
-                    fb = fallbacks_by_bucket[prop.bucket].pop(0)
-                    print(f"[Stage 5] Queuing fallback {fb.task_slug} for bucket {prop.bucket}...", flush=True)
-                    queue.append(fb)
-                continue
             task_dir = out_dir / "tasks" / prop.task_slug
-            write_harbor_package(
-                HarborTaskSpec(
-                    name=f"innodata/{prop.task_slug}",
-                    description=prop.summary,
-                    instruction_md=authored.instruction_md,
-                    base_commit=args.commit,
-                    repository="https://github.com/pallets/click",
-                    license_spdx="BSD-3-Clause",
-                    patch_diff=authored.patch_diff,
-                    feature_test_code=authored.feature_test_code,
-                    fail_to_pass=authored.fail_to_pass,
-                    pass_to_pass=pass_to_pass,
-                ),
-                task_dir,
-            )
+            ev_path = out_dir / "evidence" / f"{prop.task_slug}.json"
+            if args.resume and ev_path.exists():
+                ev_data = json.loads(ev_path.read_text(encoding="utf-8"))
+                if ev_data.get("valid"):
+                    print(f"[Stage 6] ({idx}/{len(queue)}) Reusing validated {prop.task_slug}", flush=True)
+                    validated_tasks.append(prop.task_slug)
+                    continue
+
+            if args.resume and (task_dir / "solution" / "solve.sh").exists() and (task_dir / "tests" / "test_feature.py").exists():
+                print(f"[Stage 5] ({idx}/{len(queue)}) Reusing authored package {prop.task_slug}", flush=True)
+                instruction_md = (task_dir / "instruction.md").read_text(encoding="utf-8")
+                feature_test_code = (task_dir / "tests" / "test_feature.py").read_text(encoding="utf-8")
+                current_diff = (task_dir / "solution" / "solve.sh").read_text(encoding="utf-8")
+            else:
+                print(f"[Stage 5] ({idx}/{len(queue)}) Authoring {prop.task_slug}...", flush=True)
+                try:
+                    authored = author_task_spec_first(
+                        proposal=prop,
+                        repo_path=repo_path,
+                        base_commit=args.commit,
+                        backend=backend,
+                        config=llm_cfg,
+                        on_record=llm_records.append,
+                    )
+                except Exception as exc:
+                    print(f"[Stage 5] Authoring failed for {prop.task_slug}: {exc}", flush=True)
+                    author_failures.append({"task_slug": prop.task_slug, "reason": str(exc)})
+                    if prop.bucket not in used_fallback_buckets and fallbacks_by_bucket.get(prop.bucket):
+                        used_fallback_buckets.add(prop.bucket)
+                        fb = fallbacks_by_bucket[prop.bucket].pop(0)
+                        print(f"[Stage 5] Queuing fallback {fb.task_slug} for bucket {prop.bucket}...", flush=True)
+                        queue.append(fb)
+                    continue
+                write_harbor_package(
+                    HarborTaskSpec(
+                        name=f"innodata/{prop.task_slug}",
+                        description=prop.summary,
+                        instruction_md=authored.instruction_md,
+                        base_commit=args.commit,
+                        repository="https://github.com/pallets/click",
+                        license_spdx="BSD-3-Clause",
+                        patch_diff=authored.patch_diff,
+                        feature_test_code=authored.feature_test_code,
+                        fail_to_pass=authored.fail_to_pass,
+                        pass_to_pass=pass_to_pass,
+                    ),
+                    task_dir,
+                )
+                instruction_md = authored.instruction_md
+                feature_test_code = authored.feature_test_code
+                current_diff = authored.patch_diff
+
             print(f"[Stage 6] ({idx}/{len(queue)}) Validating {prop.task_slug} in Docker...", flush=True)
             nop_res, oracle_res = validate_task_package(
                 task_dir=task_dir,
                 out_dir=out_dir / "validation" / prop.task_slug,
                 harbor_bin=args.harbor_bin,
             )
-            current_diff = authored.patch_diff
             for retry_idx in range(1, 3):
                 if oracle_res.valid or oracle_res.reward is None:
                     break
@@ -183,8 +233,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 try:
                     current_diff = regenerate_patch_from_feedback(
                         proposal=prop,
-                        instruction_md=authored.instruction_md,
-                        feature_test_code=authored.feature_test_code,
+                        instruction_md=instruction_md,
+                        feature_test_code=feature_test_code,
                         previous_diff=current_diff,
                         failure_log=fail_log,
                         repo_path=repo_path,
@@ -236,6 +286,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         summary = {
             "base_commit": args.commit,
+            "model": llm_cfg.model,
             "requested": args.n,
             "selected": len(selected),
             "rejected": len(rejected),
@@ -244,6 +295,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "llm_calls": [asdict(r) for r in llm_records],
         }
         (out_dir / "run_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+        write_evidence_report(out_dir)
         print(f"Run complete: {len(validated_tasks)}/{args.n} validated tasks -> {out_dir}")
         return 0 if len(validated_tasks) == args.n else 1
 
@@ -311,6 +363,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         ev_path = write_task_evidence(evidence, out_dir / "evidence.json")
         print(f"valid={overall_valid} nop={nop_res.reward} oracle={oracle_res.reward} evidence={ev_path}")
         return 0 if overall_valid else 1
+
+    if args.command == "report":
+        run_dir = Path(args.out)
+        dest = Path(args.dest) if args.dest else None
+        report_path = write_evidence_report(run_dir, out_path=dest)
+        print(f"Report written -> {report_path}")
+        return 0
 
     return 1
 
