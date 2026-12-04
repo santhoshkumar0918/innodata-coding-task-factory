@@ -49,10 +49,6 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--n", type=int, default=5, help="Number of tasks to produce.")
     run_parser.add_argument("--seed", type=int, default=42, help="Random seed.")
     run_parser.add_argument("--out", default="runs/latest", help="Output run directory.")
-    run_parser.add_argument("--pytest-bin", default="pytest", help="Pytest executable for baseline.")
-    run_parser.add_argument("--harbor-bin", default="harbor", help="Harbor executable.")
-    run_parser.add_argument("--skip-profile", action="store_true", help="Reuse existing profile/pass_to_pass.json.")
-    run_parser.add_argument("--resume", action="store_true", help="Reuse persisted stage outputs in --out when available.")
     cache_group = run_parser.add_mutually_exclusive_group()
     cache_group.add_argument(
         "--llm-cache",
@@ -66,6 +62,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Serve every LLM call from a recorded cache: no API key or network; aborts if a call is not cached.",
     )
     cache_group.add_argument("--no-llm-cache", action="store_true", help="Call the model directly without recording.")
+    run_parser.add_argument("--pytest-bin", default="pytest", help="Pytest executable for baseline.")
+    run_parser.add_argument("--harbor-bin", default="harbor", help="Harbor executable.")
+    run_parser.add_argument("--skip-profile", action="store_true", help="Reuse existing profile/pass_to_pass.json.")
+    run_parser.add_argument("--resume", action="store_true", help="Reuse persisted stage outputs in --out when available.")
 
     val_parser = subparsers.add_parser(
         "validate",
@@ -85,23 +85,6 @@ def build_parser() -> argparse.ArgumentParser:
     rep_parser.add_argument("--dest", default=None, help="Optional destination Markdown path (defaults to <out>/REPORT.md).")
 
     return parser
-
-
-def _make_llm(args: argparse.Namespace, out_dir: Path) -> tuple[LLMConfig, ChatBackend, CachingBackend | None]:
-    """Model config + backend for `factory run`: replay, record (default), or direct."""
-    if args.replay:
-        cache_dir = Path(args.replay)
-        cfg = replay_config(cache_dir)
-        cache = CachingBackend(cache_dir=cache_dir, config=cfg, mode="replay")
-        print(f"[LLM] Replaying {cfg.model} responses from {cache_dir} (no model calls)", flush=True)
-        return cfg, cache, cache
-    cfg = LLMConfig.from_env(seed=args.seed)
-    direct = OpenAIChatBackend(cfg)
-    if args.no_llm_cache:
-        return cfg, direct, None
-    cache_dir = Path(args.llm_cache) if args.llm_cache else out_dir / "llm_cache"
-    cache = CachingBackend(cache_dir=cache_dir, config=cfg, mode="record", inner=direct)
-    return cfg, cache, cache
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -423,6 +406,23 @@ def _dispatch(args: argparse.Namespace) -> int:
         return 0
 
     return 1
+
+
+def _make_llm(args: argparse.Namespace, out_dir: Path) -> tuple[LLMConfig, ChatBackend, CachingBackend | None]:
+    """Model config + backend for `factory run`: replay, record (default), or direct."""
+    if args.replay:
+        cache_dir = Path(args.replay)
+        cfg = replay_config(cache_dir)
+        cache = CachingBackend(cache_dir=cache_dir, config=cfg, mode="replay")
+        print(f"[LLM] Replaying {cfg.model} responses from {cache_dir} (no model calls)", flush=True)
+        return cfg, cache, cache
+    cfg = LLMConfig.from_env(seed=args.seed)
+    direct = OpenAIChatBackend(cfg)
+    if args.no_llm_cache:
+        return cfg, direct, None
+    cache_dir = Path(args.llm_cache) if args.llm_cache else out_dir / "llm_cache"
+    cache = CachingBackend(cache_dir=cache_dir, config=cfg, mode="record", inner=direct)
+    return cfg, cache, cache
 
 
 if __name__ == "__main__":
