@@ -1,0 +1,9 @@
+# Lint config used by CI. Kept to correctness rules so it does not force a
+# repo-wide reformat; widen the rule set in a dedicated PR if wanted.
+target-version = "py312"
+line-length = 120
+src = ["src", "tests"]
+
+[lint]
+select = ["E", "F", "W", "I", "B"]
+ignore = ["E501"]  # long prompt strings in author/propose; enforced by review, not lint
