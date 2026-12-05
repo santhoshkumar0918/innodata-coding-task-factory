@@ -260,3 +260,33 @@ def test_behavioral_novelty_refs_and_rejection(make_repos, tmp_path: Path, monke
     accepted = check_behavioral_novelty(task_dir=tdir, repo_path=repos.clone)
     assert accepted.passed is True
     assert accepted.metrics["already_present_on"] == []
+
+
+def test_propose_features_refill_targets_missing_buckets(tmp_path: Path) -> None:
+    from task_factory.llm.client import LLMConfig
+    from task_factory.map.mapper import RepoMap, SymbolInfo
+    from task_factory.propose.proposer import propose_features
+
+    seen_prompts: list[str] = []
+
+    class _FakeBackend:
+        def complete(self, *, system: str, user: str) -> str:
+            seen_prompts.append(user)
+            return json.dumps({"proposals": [_make_prop("val-fresh", "validation_semantics", "check_fmt", "New validator").model_dump()]})
+
+    rm = RepoMap(
+        package_root=str(tmp_path),
+        modules=["click.core"],
+        symbols=[SymbolInfo(module="click.core", kind="class", name="Command", qualname="Command", signature="(self)", docstring="", lineno=1)],
+    )
+    out = propose_features(
+        repo_map=rm,
+        backend=_FakeBackend(),
+        config=LLMConfig(base_url="http://x", api_key="k", model="m1"),
+        count=3,
+        target_buckets=["validation_semantics"],
+        avoid_slugs=["old-slug"],
+    )
+    assert [p.task_slug for p in out] == ["val-fresh"]
+    assert "validation_semantics" in seen_prompts[0]
+    assert "old-slug" in seen_prompts[0]

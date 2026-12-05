@@ -31,7 +31,7 @@ from task_factory.propose.guards import (
     check_novelty,
     select_diverse_proposals,
 )
-from task_factory.propose.proposer import FeatureProposal, propose_features
+from task_factory.propose.proposer import VARIATION_BUCKETS, FeatureProposal, propose_features
 from task_factory.report.evidence import (
     GateRecord,
     TaskEvidence,
@@ -305,9 +305,11 @@ def _dispatch(args: argparse.Namespace) -> int:
                     fallbacks_by_bucket.setdefault(p.bucket, []).append(p)
 
         validated_tasks: list[str] = []
+        covered_buckets: set[str] = set()
         author_failures: list[dict[str, str]] = []
         queue = list(selected)
         bucket_fallback_counts: dict[str, int] = {}
+        refill_done = False
 
         def _maybe_queue_fallback(stage: str, bucket: str) -> None:
             used = bucket_fallback_counts.get(bucket, 0)
@@ -318,7 +320,43 @@ def _dispatch(args: argparse.Namespace) -> int:
                 queue.append(fb)
 
         idx = 0
-        while idx < len(queue) and len(validated_tasks) < args.n:
+        while len(validated_tasks) < args.n:
+            if idx >= len(queue):
+                if refill_done or args.n <= 0:
+                    break
+                refill_done = True
+                missing_buckets = [b for b in VARIATION_BUCKETS if b not in covered_buckets]
+                if not missing_buckets:
+                    break
+                tried_slugs = sorted({p.task_slug for p in [*proposals, *queue]})
+                print(
+                    f"[Stage 3] Proposing refill candidates for uncovered bucket(s): {', '.join(missing_buckets)}...",
+                    flush=True,
+                )
+                refill_props = propose_features(
+                    repo_map=repo_map,
+                    backend=propose_backend,
+                    config=propose_cfg,
+                    count=max(len(missing_buckets) * 5, 6),
+                    on_record=llm_records.append,
+                    target_buckets=missing_buckets,
+                    avoid_slugs=tried_slugs,
+                )
+                queued_refill_buckets: set[str] = set()
+                for rp in refill_props:
+                    if rp.bucket not in missing_buckets or rp.task_slug in tried_slugs:
+                        continue
+                    ok_novel, _ = check_novelty(proposal=rp, corpus=corpus)
+                    if ok_novel:
+                        if rp.bucket not in queued_refill_buckets:
+                            queue.append(rp)
+                            queued_refill_buckets.add(rp.bucket)
+                        else:
+                            fallbacks_by_bucket.setdefault(rp.bucket, []).append(rp)
+                        tried_slugs.append(rp.task_slug)
+                if idx >= len(queue):
+                    break
+
             prop = queue[idx]
             idx += 1
             task_dir = out_dir / "tasks" / prop.task_slug
@@ -328,7 +366,11 @@ def _dispatch(args: argparse.Namespace) -> int:
                 if ev_data.get("valid"):
                     print(f"[Stage 6] ({idx}/{len(queue)}) Reusing validated {prop.task_slug}", flush=True)
                     validated_tasks.append(prop.task_slug)
+                    covered_buckets.add(prop.bucket)
                     continue
+                print(f"[Stage 6] ({idx}/{len(queue)}) Skipping previously invalid {prop.task_slug}", flush=True)
+                _maybe_queue_fallback("Stage 6", prop.bucket)
+                continue
 
             if args.resume and (task_dir / "solution" / "solve.sh").exists() and (task_dir / "tests" / "test_feature.py").exists():
                 print(f"[Stage 5] ({idx}/{len(queue)}) Reusing authored package {prop.task_slug}", flush=True)
@@ -451,6 +493,7 @@ def _dispatch(args: argparse.Namespace) -> int:
             )
             if is_valid:
                 validated_tasks.append(prop.task_slug)
+                covered_buckets.add(prop.bucket)
             else:
                 _maybe_queue_fallback("Stage 6", prop.bucket)
 
