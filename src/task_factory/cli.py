@@ -272,7 +272,7 @@ def _dispatch(args: argparse.Namespace) -> int:
                 repo_map=repo_map,
                 backend=propose_backend,
                 config=propose_cfg,
-                count=max(args.n * 3, 12),
+                count=max(args.n * 4, 16),
                 on_record=llm_records.append,
             )
             proposals_path.write_text(
@@ -307,7 +307,16 @@ def _dispatch(args: argparse.Namespace) -> int:
         validated_tasks: list[str] = []
         author_failures: list[dict[str, str]] = []
         queue = list(selected)
-        used_fallback_buckets: set[str] = set()
+        bucket_fallback_counts: dict[str, int] = {}
+
+        def _maybe_queue_fallback(stage: str, bucket: str) -> None:
+            used = bucket_fallback_counts.get(bucket, 0)
+            if used < 2 and fallbacks_by_bucket.get(bucket):
+                bucket_fallback_counts[bucket] = used + 1
+                fb = fallbacks_by_bucket[bucket].pop(0)
+                print(f"[{stage}] Queuing fallback {fb.task_slug} for bucket {bucket}...", flush=True)
+                queue.append(fb)
+
         idx = 0
         while idx < len(queue) and len(validated_tasks) < args.n:
             prop = queue[idx]
@@ -342,11 +351,7 @@ def _dispatch(args: argparse.Namespace) -> int:
                 except Exception as exc:
                     print(f"[Stage 5] Authoring failed for {prop.task_slug}: {exc}", flush=True)
                     author_failures.append({"task_slug": prop.task_slug, "reason": str(exc)})
-                    if prop.bucket not in used_fallback_buckets and fallbacks_by_bucket.get(prop.bucket):
-                        used_fallback_buckets.add(prop.bucket)
-                        fb = fallbacks_by_bucket[prop.bucket].pop(0)
-                        print(f"[Stage 5] Queuing fallback {fb.task_slug} for bucket {prop.bucket}...", flush=True)
-                        queue.append(fb)
+                    _maybe_queue_fallback("Stage 5", prop.bucket)
                     continue
                 write_harbor_package(
                     HarborTaskSpec(
@@ -446,11 +451,8 @@ def _dispatch(args: argparse.Namespace) -> int:
             )
             if is_valid:
                 validated_tasks.append(prop.task_slug)
-            elif prop.bucket not in used_fallback_buckets and fallbacks_by_bucket.get(prop.bucket):
-                used_fallback_buckets.add(prop.bucket)
-                fb = fallbacks_by_bucket[prop.bucket].pop(0)
-                print(f"[Stage 6] Queuing fallback {fb.task_slug} for bucket {prop.bucket}...", flush=True)
-                queue.append(fb)
+            else:
+                _maybe_queue_fallback("Stage 6", prop.bucket)
 
         summary = {
             "base_commit": args.commit,
