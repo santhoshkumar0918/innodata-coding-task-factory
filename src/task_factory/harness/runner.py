@@ -42,12 +42,18 @@ _DISALLOWED_REASON_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 _ASSERTION_RE = re.compile(r"\bAssertionError\b|^\s*E\s+assert\b|Failed:\s+DID NOT RAISE", re.MULTILINE)
 _MISSING_FEATURE_RE = re.compile(
     r"\b(?:AttributeError|TypeError|KeyError|ValueError|LookupError|NotImplementedError|"
-    r"NoSuchOption|UsageError|BadParameter|BadOptionUsage|MissingParameter|ClickException)\b|"
+    r"NoSuchOption|UsageError|BadParameter|BadOptionUsage|MissingParameter|ClickException|"
+    r"JSONDecodeError|DecodeError|RuntimeError|Abort)\b|"
     r"No such option|unexpected keyword argument",
+)
+_CLICK_MISSING_SYMBOL_IMPORT_RE = re.compile(
+    r"ImportError:\s+cannot import name\s+'[^']+'\s+from\s+'click(?:\.[^']*)?'",
 )
 
 
-def _classify_trace_text(text: str) -> str:
+def _classify_trace_text(text: str, *, is_error_tag: bool = False) -> str:
+    if not is_error_tag and _CLICK_MISSING_SYMBOL_IMPORT_RE.search(text):
+        return "missing_attribute_or_option"
     for label, pat in _DISALLOWED_REASON_PATTERNS:
         if pat.search(text):
             return label
@@ -76,7 +82,7 @@ def classify_nop_failure_reasons(
                     if elem is None:
                         continue
                     blob = f"{elem.attrib.get('message', '')}\n{elem.text or ''}"
-                    cls = _classify_trace_text(blob)
+                    cls = _classify_trace_text(blob, is_error_tag=(tag == "error"))
                     counts[cls] = counts.get(cls, 0) + 1
 
     if not counts:

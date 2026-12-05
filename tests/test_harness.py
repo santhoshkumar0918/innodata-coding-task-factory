@@ -151,14 +151,16 @@ def test_parse_harbor_run_logs_oracle(tmp_path: Path) -> None:
 
 def test_nop_failure_reason_classification(tmp_path: Path) -> None:
     good_xml = (
-        '<testsuite tests="2" failures="2" errors="0">'
+        '<testsuite tests="4" failures="4" errors="0">'
         '<testcase name="t1"><failure message="AssertionError">E   assert 1 == 2</failure></testcase>'
         '<testcase name="t2"><failure message="AttributeError: no attr foo">E   AttributeError</failure></testcase>'
+        '<testcase name="t3"><failure message="ImportError: cannot import name \'PagedWriter\' from \'click._termui_impl\'">E   ImportError</failure></testcase>'
+        '<testcase name="t4"><failure message="json.decoder.JSONDecodeError: Expecting value">E   JSONDecodeError</failure></testcase>'
         "</testsuite>"
     )
     ok, summary, counts = classify_nop_failure_reasons("P2P_EXIT=0\n", good_xml)
     assert ok is True
-    assert counts == {"assertion_error": 1, "missing_attribute_or_option": 1}
+    assert counts == {"assertion_error": 1, "missing_attribute_or_option": 3}
     assert "assertion_error=1" in summary
 
     for label, err_msg in (

@@ -395,7 +395,8 @@ def author_task_spec_first(
             "never instantiate abstract click.Parameter(...) directly—use concrete click.Option(['--foo'], ...) or click.Argument(['foo'], ...); "
             "account for Click's built-in --help HelpOption when inspecting Command.params; use raw strings r'...' for regexes), "
             "CliRunner().invoke(..., input=...), or click.termui.visible_prompt_func/builtins.input rather than nonexistent internal attributes. "
-            "Every single test MUST fail on the unmodified repository (never catch bare `Exception` when asserting ValueError/KeyError). "
+            "Every single test MUST fail on the unmodified repository (do NOT write backward-compatibility-only tests "
+            "that already pass on the unpatched repo; never catch bare `Exception` when asserting ValueError/KeyError). "
             "No network calls. "
             'Return ONLY JSON with exact top-level key "test_code" (string).'
         ),
@@ -443,7 +444,7 @@ def author_task_spec_first(
                 "Implement the feature specified in instruction.md using exact search/replace edits "
                 "on the existing Python source files listed under Allowed target files (never edit instruction.md or tests). "
                 "Keep each search/replace block minimal (3-15 lines around the change). "
-                "When defining a subclass (e.g. class Sub(Base):), place it AFTER the base class definition in the file. "
+                "When defining a subclass (e.g. class Sub(Base):), place it AFTER the base class definition (if editing exceptions.py, append subclasses at the very END of the file). "
                 "Use ONLY Python standard library (never import uninstalled third-party packages like orjson, rich, yaml). "
                 'Return ONLY JSON with key "edits": list of {"path": str, "search": str, "replace": str}. '
                 "Each `search` must match exact existing lines from the provided source context."
@@ -512,11 +513,19 @@ def regenerate_patch_from_feedback(
             )
         )
 
-    log_excerpt = (
-        failure_log
-        if len(failure_log) <= 4500
-        else f"{failure_log[:2000]}\n... [truncated] ...\n{failure_log[-2500:]}"
-    )
+    clean_lines = [
+        ln
+        for ln in failure_log.splitlines()
+        if not ln.lstrip().startswith((".", "s", "F")) or "FAILED" in ln or "ERROR" in ln or "%" not in ln
+    ]
+    compact_log = "\n".join(clean_lines)
+    marker = compact_log.find("=== FAILURES ===")
+    if marker == -1:
+        marker = compact_log.find("=== ERRORS ===")
+    if marker != -1:
+        log_excerpt = compact_log[marker : marker + 4500]
+    else:
+        log_excerpt = compact_log[-4500:]
     patch_user = (
         f"Specification:\n{instruction_md[:3500]}\n\n"
         f"Feature tests:\n{feature_test_code[:3500]}\n\n"
@@ -533,6 +542,7 @@ def regenerate_patch_from_feedback(
             config=config,
             system=(
                 "Fix the reference implementation so all feature tests AND existing regression tests pass. "
+                "When defining a subclass (e.g. in exceptions.py), place it AFTER the base class (at the end of exceptions.py). "
                 "Only edit existing Python files under Allowed target files, using ONLY Python stdlib. "
                 "IMPORTANT: `search` MUST match the exact ORIGINAL lines in Source context (not Previous diff). "
                 'Return ONLY JSON with key "edits": list of {"path": str, "search": str, "replace": str}.'
