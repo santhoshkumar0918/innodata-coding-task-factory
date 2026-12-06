@@ -30,11 +30,31 @@ def _extract_added_code_lines(solve_sh: Path) -> list[str]:
     if not solve_sh.exists():
         return []
     lines: list[str] = []
+    in_docstring = False
     for line in solve_sh.read_text(encoding="utf-8").splitlines():
-        if line.startswith("+") and not line.startswith("+++"):
-            stripped = line[1:].strip()
-            if len(stripped) >= 24 and not stripped.startswith("#"):
-                lines.append(stripped)
+        if not (line.startswith("+") and not line.startswith("+++")):
+            continue
+        stripped = line[1:].strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        triple_count = stripped.count('"""') + stripped.count("'''")
+        if in_docstring:
+            if triple_count % 2 == 1:
+                in_docstring = False
+            continue
+        if triple_count % 2 == 1:
+            in_docstring = True
+            continue
+        if triple_count > 0:
+            continue
+        # Public API signatures (`def ...`, wrapped typed parameters) may be documented in instruction.md.
+        if stripped.startswith(("def ", "async def ", "class ")):
+            continue
+        if re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*\s*:\s*[^=]+(?:=\s*[^,]+)?,?\s*$", stripped):
+            continue
+        # Require non-trivial implementation syntax (not plain English docstring/wrapping fragments).
+        if len(stripped) >= 24 and any(tok in stripped for tok in ("=", "(", "return ", "raise ", "if ", "for ", "while ", "[")):
+            lines.append(stripped)
     return lines
 
 

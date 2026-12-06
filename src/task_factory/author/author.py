@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from task_factory.llm.client import ChatBackend, LLMCallRecord, LLMConfig, generate_structured
 from task_factory.propose.proposer import FeatureProposal
@@ -42,6 +42,26 @@ class FileEdit(BaseModel):
     path: str
     search: str
     replace: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_aliases(cls, value: object) -> object:
+        if isinstance(value, dict):
+            data = dict(value)
+            if "path" not in data and "file" in data:
+                data["path"] = data.pop("file")
+            if "search" not in data:
+                for alt in ("old_text", "target", "old"):
+                    if alt in data:
+                        data["search"] = data.pop(alt)
+                        break
+            if "replace" not in data:
+                for alt in ("new_text", "replacement", "new"):
+                    if alt in data:
+                        data["replace"] = data.pop(alt)
+                        break
+            return data
+        return value
 
 
 class ReferenceEditsOutput(BaseModel):

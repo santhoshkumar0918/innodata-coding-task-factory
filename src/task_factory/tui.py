@@ -11,6 +11,7 @@ import select
 import sys
 import threading
 import time
+import tomllib
 from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -375,6 +376,13 @@ def load_run_snapshot(run_dir: Path) -> RunSnapshot:
     for slug in ordered_slugs:
         prop = selected_by_slug.get(slug) or proposed_by_slug.get(slug) or {}
         tdir = task_dirs_by_slug.get(slug)
+        bucket_val = str(prop.get("bucket", ""))
+        if not bucket_val and tdir and (tdir / "task.toml").exists():
+            try:
+                toml_meta = tomllib.loads((tdir / "task.toml").read_text(encoding="utf-8")).get("metadata", {})
+                bucket_val = str(toml_meta.get("category", ""))
+            except Exception:
+                bucket_val = ""
         instruction_md = _read_text_safe(tdir / "instruction.md") if tdir else ""
         solve_text = _read_text_safe(tdir / "solution" / "solve.sh") if tdir else ""
         test_code = _read_text_safe(tdir / "tests" / "test_feature.py") if tdir else ""
@@ -399,7 +407,7 @@ def load_run_snapshot(run_dir: Path) -> RunSnapshot:
             TaskCard(
                 slug=slug,
                 title=str(prop.get("title", slug)),
-                bucket=str(prop.get("bucket", "unknown")),
+                bucket=bucket_val or "unknown",
                 summary=str(prop.get("summary", "")),
                 target_files=[str(x) for x in prop.get("target_files", [])],
                 new_symbols=[str(x) for x in prop.get("new_symbols", [])],

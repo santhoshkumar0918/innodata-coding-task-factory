@@ -95,7 +95,7 @@ def test_alternative_solution_gate_passes_and_flags_overspecified(tmp_path: Path
     alt_payload = {
         "primary_approach": "Use a direct flag attribute on Command",
         "alternative_approach": "Store rules on a context dict and validate lazily",
-        "edits": [{"path": "src/click/core.py", "search": "pass", "replace": "rules = []"}],
+        "edits": [{"file": "src/click/core.py", "search": "pass", "new_text": "rules = []"}],
     }
 
     monkeypatch.setattr(

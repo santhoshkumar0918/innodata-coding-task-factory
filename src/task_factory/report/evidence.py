@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.metadata
 import json
 import subprocess
+import tomllib
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -95,6 +96,17 @@ def _bucket_lookup(run_dir: Path) -> dict[str, str]:
                     buckets[slug] = bucket
         except Exception:
             pass
+    tasks_dir = run_dir / "tasks"
+    if tasks_dir.exists():
+        for child in tasks_dir.iterdir():
+            toml_path = child / "task.toml"
+            if child.is_dir() and child.name not in buckets and toml_path.exists():
+                try:
+                    cat = str(tomllib.loads(toml_path.read_text(encoding="utf-8")).get("metadata", {}).get("category", ""))
+                    if cat:
+                        buckets[child.name] = cat
+                except Exception:
+                    pass
     return buckets
 
 

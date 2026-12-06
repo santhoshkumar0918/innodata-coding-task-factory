@@ -471,7 +471,9 @@ def check_alternative_solution_gate(
                 "first describe `primary_approach` (direct obvious design), then implement `alternative_approach` "
                 "(a different decomposition, data flow, or helper mechanism that still satisfies every public requirement in `instruction.md`). "
                 "Output exact search/replace `edits` implementing ONLY `alternative_approach` on Allowed target files. "
-                'Return ONLY JSON with keys "primary_approach", "alternative_approach", and "edits".'
+                'Return ONLY JSON with keys "primary_approach", "alternative_approach", and '
+                '"edits": [{"path": "...", "search": "...", "replace": "..."}]. '
+                'Every edit object MUST use exact keys "path", "search", and "replace".'
             ),
             user=(
                 f"Specification:\n{instruction_md}\n\n"
