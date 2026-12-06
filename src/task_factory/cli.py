@@ -309,11 +309,11 @@ def _dispatch(args: argparse.Namespace) -> int:
         author_failures: list[dict[str, str]] = []
         queue = list(selected)
         bucket_fallback_counts: dict[str, int] = {}
-        refill_done = False
+        refill_rounds = 0
 
         def _maybe_queue_fallback(stage: str, bucket: str) -> None:
             used = bucket_fallback_counts.get(bucket, 0)
-            if used < 2 and fallbacks_by_bucket.get(bucket):
+            if used < 6 and fallbacks_by_bucket.get(bucket):
                 bucket_fallback_counts[bucket] = used + 1
                 fb = fallbacks_by_bucket[bucket].pop(0)
                 print(f"[{stage}] Queuing fallback {fb.task_slug} for bucket {bucket}...", flush=True)
@@ -322,15 +322,20 @@ def _dispatch(args: argparse.Namespace) -> int:
         idx = 0
         while len(validated_tasks) < args.n:
             if idx >= len(queue):
-                if refill_done or args.n <= 0:
+                if refill_rounds >= 2 or args.n <= 0:
                     break
-                refill_done = True
+                refill_rounds += 1
                 missing_buckets = [b for b in VARIATION_BUCKETS if b not in covered_buckets]
                 if not missing_buckets:
                     break
-                tried_slugs = sorted({p.task_slug for p in [*proposals, *queue]})
+                tried_slugs = sorted(
+                    {
+                        p.task_slug
+                        for p in [*proposals, *queue, *(fb for lst in fallbacks_by_bucket.values() for fb in lst)]
+                    }
+                )
                 print(
-                    f"[Stage 3] Proposing refill candidates for uncovered bucket(s): {', '.join(missing_buckets)}...",
+                    f"[Stage 3] Proposing refill batch {refill_rounds} for uncovered bucket(s): {', '.join(missing_buckets)}...",
                     flush=True,
                 )
                 refill_props = propose_features(
