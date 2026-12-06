@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 import shutil
 import subprocess
 import tempfile
@@ -496,6 +497,28 @@ def author_task_spec_first(
     )
 
 
+_VOLATILE_TIMING_RE = re.compile(r"\bin \d+\.\d+s\b")
+_VOLATILE_PYTEST_DIR_RE = re.compile(r"pytest-of-[^/\s]+/pytest-\d+")
+
+
+def _extract_failure_excerpt(failure_log: str, max_chars: int = 4500) -> str:
+    """Compact and normalize volatile runtime noise from Docker oracle logs."""
+    normalized = _VOLATILE_TIMING_RE.sub("in <TIME>", failure_log)
+    normalized = _VOLATILE_PYTEST_DIR_RE.sub("pytest-tmp", normalized)
+    clean_lines = [
+        ln
+        for ln in normalized.splitlines()
+        if not ln.lstrip().startswith((".", "s", "F")) or "FAILED" in ln or "ERROR" in ln or "%" not in ln
+    ]
+    compact = "\n".join(clean_lines)
+    marker = compact.find("=== FAILURES ===")
+    if marker == -1:
+        marker = compact.find("=== ERRORS ===")
+    if marker != -1:
+        return compact[marker : marker + max_chars]
+    return compact[-max_chars:]
+
+
 def regenerate_patch_from_feedback(
     *,
     proposal: FeatureProposal,
@@ -519,6 +542,7 @@ def regenerate_patch_from_feedback(
     if not resolved_files and (repo_path / "src" / "click" / "core.py").exists():
         resolved_files = ["src/click/core.py"]
 
+    log_excerpt = _extract_failure_excerpt(failure_log)
     file_contexts: list[str] = []
     per_file_budget = max(8000, 32000 // max(1, len(resolved_files)))
     for rel_path in resolved_files:
@@ -529,23 +553,9 @@ def regenerate_patch_from_feedback(
                 text,
                 proposal,
                 max_chars=per_file_budget,
-                extra_query=f"{instruction_md}\n{failure_log[-2000:]}",
+                extra_query=f"{instruction_md}\n{log_excerpt[-2000:]}",
             )
         )
-
-    clean_lines = [
-        ln
-        for ln in failure_log.splitlines()
-        if not ln.lstrip().startswith((".", "s", "F")) or "FAILED" in ln or "ERROR" in ln or "%" not in ln
-    ]
-    compact_log = "\n".join(clean_lines)
-    marker = compact_log.find("=== FAILURES ===")
-    if marker == -1:
-        marker = compact_log.find("=== ERRORS ===")
-    if marker != -1:
-        log_excerpt = compact_log[marker : marker + 4500]
-    else:
-        log_excerpt = compact_log[-4500:]
     patch_user = (
         f"Specification:\n{instruction_md[:3500]}\n\n"
         f"Feature tests:\n{feature_test_code[:3500]}\n\n"

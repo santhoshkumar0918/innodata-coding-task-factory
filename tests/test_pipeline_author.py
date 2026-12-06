@@ -7,6 +7,7 @@ import pytest
 from task_factory.author.author import (
     FileEdit,
     _apply_search_replace,
+    _extract_failure_excerpt,
     _extract_relevant_context,
     author_task_spec_first,
     extract_test_nodeids,
@@ -139,3 +140,11 @@ def test_extract_relevant_context_targets_symbol_class() -> None:
     ctx = _extract_relevant_context("src/click/core.py", big_src, prop, max_chars=600)
     assert "class Group:" in ctx
     assert "def __init__(self, x=1):" in ctx
+
+
+def test_extract_failure_excerpt_normalizes_timings_and_dirs() -> None:
+    log_a = "..... [100%]\n=== FAILURES ===\n/tmp/pytest-of-root/pytest-1/t0\n1 passed in 8.43s\n"
+    log_b = "..... [100%]\n=== FAILURES ===\n/tmp/pytest-of-ash09/pytest-7/t0\n1 passed in 9.12s\n"
+    assert _extract_failure_excerpt(log_a) == _extract_failure_excerpt(log_b)
+    assert "in <TIME>" in _extract_failure_excerpt(log_a)
+    assert "pytest-tmp" in _extract_failure_excerpt(log_a)

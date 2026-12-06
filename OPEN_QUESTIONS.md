@@ -11,3 +11,5 @@
    - Running `pytest repos/click/tests` from the factory repo root fails 1 test (`test_expand_args`) due to relative `tests/conftest.py` path expectations; running inside `repos/click` or inside Docker `/app` passes cleanly.
 4. **Demo video deliverable:**
    - End-to-end walkthrough demo video for Phase 6 submission still needs to be recorded by the team.
+5. **Replay sensitivity to repair-loop runtime timings (`runs/submission_5`):**
+   - `factory run --replay runs/submission_5/llm_cache` hit `ReplayMiss` (exit 2) at patch-repair `retry 2/2` of `env-prefix-override` because Docker `pytest` elapsed timing (e.g. `in 8.43s`) inside `verifier/test-stdout.txt` changed the prompt SHA-256 hash between runs. `_extract_failure_excerpt` in `author/author.py` now normalizes volatile `in \d+\.\d+s` and `pytest-of-*` strings for future recordings.
