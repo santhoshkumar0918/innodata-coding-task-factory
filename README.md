@@ -1,139 +1,197 @@
-# Innodata Coding Task Factory (Track 1)
+# Innodata Coding Task Factory (Track 1 — Team `fail2pass`)
 
-An automated **Coding Task Factory** that reads a pinned, unmodified open-source repository (`pallets/click`, release `8.5.1`) and generates **5 distinct, substantively different new-feature task packages** in **Harbor 0.25.x** format — each validated inside Docker with `nop` (`0.0` + failure-reason classification), `oracle` (`1.0`), repeatability reruns, diff-scoped AST mutation testing, upstream behavioral novelty, K-attempt solvability, and alternative-solution checks.
+An automated, **fail-closed Coding Task Factory** that reads an unmodified open-source repository (`pallets/click`, release `8.5.1`, commit `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`) and produces **5 distinct, substantively different new-feature task packages** in **Harbor 0.25.x** format — with **zero manual task edits**.
 
-> For deep technical architecture and internal pipeline diagrams, see [ARCHITECTURE.md](ARCHITECTURE.md).
+Every generated task is validated inside isolated Docker containers (`linux/amd64` / `linux/x86_64`) against `nop` (`0.0` with failure-reason classification), `oracle` (`1.0`), `3×` repeatability, offline hygiene, upstream behavioral novelty, and scored diagnostic signals (7-operator AST mutation testing, LLM spec-alignment judging, spec-only solvability, and alternative-solution checks).
 
 ---
 
 ## Why This Matters
 
-AI coding benchmarks often fail because tasks are hand-written, leak git history, test bug fixes instead of new features, or have weak tests that pass broken code.  
-This factory solves that automatically with a **spec-first, fail-closed pipeline**:
+Hand-written coding benchmarks are slow to build, prone to git-history leakage, often test bug fixes rather than new features, and frequently ship with weak test suites. This factory solves those failure modes with a **spec-first, fail-closed pipeline**:
 
 - **New features only** — zero bug-fix tasks; every task starts from the unmodified `pallets/click` commit (`cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`).
-- **Novelty check (fail closed)** — name-based corpus scan across upstream code, docs, changelog, and commit history PLUS **G7 behavioral novelty** executing `fail_to_pass` tests inside Docker against `origin/main` and latest release tag to reject features that already pass upstream.
-- **LLM spec/test judge (`G4`) & independent gates (`G8b`/`G8c`)** — `factory validate` runs a judge (`JUDGE_*`, warns on same family as author; `--strict-judge` fails closed), optional K-attempt independent solvability (`--with-solvability --solvability-k 3`, `--strict-solvability`), and alternative-solution check (`--with-alt-solution`) to surface over-specified tests.
-- **Reproducible without keys (1-command demo)** — every run records responses in `llm_cache/`; `./scripts/demo.sh` or `factory run --replay` reproduces the run offline with no API key.
-- **5 distinct tasks** — forced across 5 different change categories (`new_rule`, `feature_interaction`, `output_formatting`, `validation_semantics`, `config_defaults`).
-- **Real Docker validation** — every task must pass Harbor `nop` (`0.0` with missing-feature errors, rejecting `ImportError`/`SyntaxError`/fixture errors) and `oracle` (`1.0`), repeated 3x (`G5`), offline hygiene (`G6`, including static ban on network calls), and diff-scoped AST mutation testing (`G3`, threshold `0.70`).
-- **Resilient multi-provider LLM layer** — role-based models (`PROPOSE_*`, `AUTHOR_*`, `JUDGE_*`, `SOLVER_*`), multi-key rotation, capped backoff on 503/429/timeout, and optional `FALLBACK_*` provider failover.
+- **Forced 5-bucket diversity (`G8`)** — 5 tasks are spread across 5 distinct change categories: `new_rule`, `config_defaults`, `feature_interaction`, `validation_semantics`, and `output_formatting`.
+- **Two-tier upstream novelty (`G7`)** — static name/corpus scanning across code, docs, changelog, and commits, plus **behavioral novelty** inside Docker executing `fail_to_pass` tests against `origin/main` to reject features that already exist upstream.
+- **Hard blocking vs. scored diagnostic gates (`G0`–`G8c`)** — **7 hard blocking gates** reject any failing or unrunnable task (`fail-closed`), while **4 scored diagnostic gates** (7-op AST mutation, LLM spec judge, K-attempt solvability, alternative solution) are recorded transparently in the evidence report.
+- **Zero-key offline replay (`--replay`)** — every `factory run` caches prompts and responses in `llm_cache/`; `./scripts/demo.sh` reproduces the entire run offline with no API key.
+- **Resilient multi-provider LLM layer** — supports any OpenAI-compatible endpoint or local Ollama, with role-based model routing (`PROPOSE_*`, `AUTHOR_*`, `JUDGE_*`, `SOLVER_*`), multi-key rotation, capped backoff, and `FALLBACK_*` failover.
 
 ---
 
-## User & Judge Flow
+## System Architecture
+
+```mermaid
+flowchart TD
+    Repo["Pinned Repository (pallets/click 8.5.1 @ cf19179e)"] --> S1["1. Profile & Baseline (G0)"]
+    S1 -->|"2,434 stable tests (3/3 runs)"| S2["2. AST Codebase Map"]
+    S2 -->|"17 modules / 367 symbols"| S3["3. Propose & Deduplicate"]
+    S3 -->|"20 candidates across 5 buckets"| S4{"4. Pre-Author Guards"}
+    S4 -->|"G7 Corpus & G8 Bucket"| Rej["Rejected Candidates Log"]
+    S4 -->|"Selected per bucket"| S5["5. Author & Package (Harbor 0.25.x)"]
+    S5 -->|"instruction.md + patch + tests + Dockerfile"| S6{"6. Docker Validation"}
+
+    subgraph Hard["7 Hard Blocking Gates (Fail-Closed)"]
+        H1["G1 nop = 0.0 (feature fail, P2P pass)"]
+        H2["G2 oracle = 1.0 (all tests pass)"]
+        H3["G5 3x Repeatability"]
+        H4["G6 Offline Hygiene & No Leaks"]
+        H5["G7 Behavioral Novelty vs origin/main"]
+    end
+
+    subgraph Diag["4 Scored Diagnostic Gates (Evidence)"]
+        D1["G3 7-Op AST Mutation Score"]
+        D2["G4 LLM Spec-Alignment Judge"]
+        D3["G8b K-Attempt Spec-Only Solvability"]
+        D4["G8c Alternative-Solution Check"]
+    end
+
+    S6 --> Hard
+    Hard -->|"Pass all"| Diag
+    Hard -->|"Any failure"| Rej
+    Diag --> S7["7. Evidence Report & Rich TUI"]
+```
+
+### User & Judge Flow
 
 ```mermaid
 flowchart LR
-    A["1. Clone & Setup\n(.venv + Docker)"] --> B["2. Run Factory\n(factory run --repo ... --n 5)"]
-    B --> C["3. Automated Generation\n(Profile -> Map -> Propose -> Author)"]
-    C --> D["4. Fail-Closed Gates\n(nop=0.0, oracle=1.0, mutation, 3x flake)"]
-    D --> E["5. Inspect Output\n(5 Harbor Packages + Evidence JSON)"]
-    E --> F["6. Verify with Harbor\n(harbor run -a nop / -a oracle)"]
+    A["1. Clone & Install (.venv + Docker)"] --> B["2. Run Factory (factory run or ./scripts/demo.sh)"]
+    B --> C["3. Inspect Live Dashboard (factory tui)"]
+    C --> D["4. Verify Evidence (factory report)"]
+    D --> E["5. Independent Harbor Check (harbor run -a nop / -a oracle)"]
 ```
+
+---
+
+## Quality Gate Matrix (`G0`–`G8c`)
+
+| Gate | Tier | What It Verifies |
+|---|---|---|
+| `G0` Baseline | **Hard Blocking** | Unmodified repo builds and passes all `2,434` tests `3/3` times with `0` flakes. |
+| `G1` `nop` | **Hard Blocking** | Unpatched container scores `0.0` because feature tests fail (`AssertionError` / missing symbol) while `pass_to_pass` regressions pass. |
+| `G2` `oracle` | **Hard Blocking** | Reference patch in `solution/solve.sh` applies cleanly and scores `1.0` (all feature + regression tests pass). |
+| `G5` Repeatability | **Hard Blocking** | `nop` (`0.0`) and `oracle` (`1.0`) produce identical results across `3×` consecutive runs. |
+| `G6` Hygiene | **Hard Blocking** | No network calls, no solution/test leakage in `instruction.md` or `Dockerfile`, clean git diff. |
+| `G7` Novelty | **Hard Blocking** | Feature is absent from upstream (`origin/main`) both lexically and behaviorally in Docker. |
+| `G8` Variation | **Hard Blocking** | Enforces 1 distinct task per change bucket (`new_rule`, `config_defaults`, `feature_interaction`, `validation_semantics`, `output_formatting`). |
+| `G3` AST Mutation | **Scored Diagnostic** | Applies 7 AST mutation operators (`stmt_delete`, `arg_drop`, `bool_op_swap`, `bool_negate`, `cmp_flip`, `const_delta`, `return_none`) inside Docker and logs kill ratio. |
+| `G4` LLM Spec Judge | **Scored Diagnostic** | Evaluates requirement coverage and test-to-spec traceability (`--strict-judge` promotes to blocking). |
+| `G8b` Solvability | **Scored Diagnostic** | Runs `K`-attempt spec-only solver seeing only `instruction.md` (`--strict-solvability` promotes to blocking). |
+| `G8c` Alt-Solution | **Scored Diagnostic** | Checks whether tests over-constrain implementation details vs. valid alternative designs. |
+
+---
+
+## Clean Linux `x86_64` Validation Results (`runs/submission_5/`)
+
+Run on `linux/x86_64` with **0 manual task edits** (`Harbor 0.25.0`, `Docker 29.9.0`, model `gemini-flash-lite-latest`):
+- **Funnel:** `20` proposed → `4` rejected by `G8_variation` → `17` authored → **5 winning Stage-6 tasks** (1 per bucket).
+- **Hard Gates:** **5/5** pass all hard blocking gates (`G1 nop 0.0`, `G2 oracle 1.0`, `G5 3×`, `G6 hygiene`, `G7 upstream novelty`).
+- **Scored Diagnostics:** `G3` AST mutation **33%–80%** (avg **63%**, `2/5 ≥ 70%`); `G4` LLM judge **5/5** evaluated (`2/5` strict pass); `G8b` solvability `4/5` solved (`0/2` to `2/2`); `G8c` `2/5` pass, `3/5` warn.
+
+| Task | Bucket | `G1` nop | `G2` oracle | `G3` Mutation | `G4` LLM Judge | `G5` 3× | `G6` | `G7` | `G8b` Solvability | `G8c` Alt-Sol |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `default-map-file-loader` | `config_defaults` | `0.0` PASS | `1.0` PASS | `80%` (`12/15`) | FAIL | PASS | PASS | PASS | `1/2` (`50%`) | WARN |
+| `table-output-formatter` | `output_formatting` | `0.0` PASS | `1.0` PASS | `73%` (`11/15`) | FAIL | PASS | PASS | PASS | `2/2` (`100%`) | PASS |
+| `command-alias-resolution` | `new_rule` | `0.0` PASS | `1.0` PASS | `67%` (`10/15`) | PASS | PASS | PASS | PASS | `0/2` (`0%`) | WARN |
+| `context-parameter-source-chaining` | `feature_interaction` | `0.0` PASS | `1.0` PASS | `60%` (`9/15`) | PASS | PASS | PASS | PASS | `2/2` (`100%`) | WARN |
+| `file-permission-mode-validation` | `validation_semantics` | `0.0` PASS | `1.0` PASS | `33%` (`5/15`) | FAIL | PASS | PASS | PASS | `2/2` (`100%`) | PASS |
 
 ---
 
 ## Quick Start
 
 ### Prerequisites
-- Python **3.12+** (`harbor==0.25.0` requires `>=3.12`)
+- **Python 3.12+** (`harbor==0.25.*` requires `>=3.12`)
 - **Git**
-- **Docker** (running daemon; `linux/amd64` tested for final submission)
+- **Docker** (running daemon; `linux/amd64` / `linux/x86_64` recommended; on Arch/Omarchy ensure `docker-compose` and `docker-buildx` are installed)
 
 ### 1. Install
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.lock   # pinned, cross-platform lockfile (uv pip compile --universal)
+pip install -r requirements.lock
 pip install --no-deps -e .
 ```
 
-Verify Harbor and factory CLI:
+Verify the CLI and pipeline test suite (`80 passed`):
 ```bash
 harbor --version
 factory --help
-pytest
+pytest -q
 ```
 
 ### 2. Configure Model Access (Environment Variables Only)
-The factory uses an OpenAI-compatible interface (supports local Ollama or hosted APIs):
+The factory uses an OpenAI-compatible interface (works with local Ollama or hosted APIs):
 ```bash
-export OPENAI_BASE_URL="http://localhost:11434/v1"   # or event-provided endpoint
-export OPENAI_API_KEY="ollama"                       # or event-provided key
+export OPENAI_BASE_URL="http://localhost:11434/v1"   # or hosted OpenAI-compatible endpoint
+export OPENAI_API_KEY="ollama"                       # or your API key
 export MODEL_NAME="qwen2.5-coder:14b"
 ```
 
-### 3. Run the Factory
-Clone click with its normal `origin` remote. The novelty check fetches `origin/main` from it on every run.
+### 3. Run the Pipeline
+Clone `pallets/click` with its `origin` remote (required for `G7` upstream novelty checks against `origin/main`):
 ```bash
 git clone https://github.com/pallets/click repos/click
-factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --seed 42 --out runs/latest
+factory run \
+  --repo repos/click \
+  --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 \
+  --n 5 \
+  --seed 42 \
+  --out runs/latest
 ```
 
-### 4. Validate Any Generated Task Package with Harbor
+### 4. Validate Tasks with Harbor or `factory validate`
 ```bash
-harbor run -p <task_dir> -a nop -k 1 -o runs/val_nop --no-delete -y      # Expected: 0.0 (feature tests fail, regressions pass)
+# Direct Harbor 0.25.x verification on any generated task folder:
+harbor run -p <task_dir> -a nop -k 1 -o runs/val_nop --no-delete -y       # Expected: 0.0 (feature tests fail, regressions pass)
 harbor run -p <task_dir> -a oracle -k 1 -o runs/val_oracle --no-delete -y # Expected: 1.0 (all feature + regression tests pass)
-```
-Or run all quality gates (`G1`–`G8c`) at once:
-```bash
+
+# Full quality-gate validation (G1–G8c):
 factory validate --task <task_dir> --out runs/val/<task> \
   --with-mutation --with-flakiness --with-solvability --with-alt-solution
 ```
 
-### 5. Reproduce Offline in One Command (Record / Replay)
-Every `factory run` records each model response in `<out>/llm_cache/` (prompts and responses only; no keys or endpoints). Replaying that cache regenerates the exact tasks with no API key:
+### 5. Offline Reproducible Demo (No API Key Required)
+Replay cached LLM responses deterministically with `./scripts/demo.sh` (profiling, Harbor Docker validation, and `factory report` still run for real):
 ```bash
 ./scripts/demo.sh runs/submission_5/llm_cache runs/demo_replay
 ```
-Or directly via CLI:
+If the run requests any prompt/commit not present in `manifest.json`, replay fails closed with exit code `2`.
+
+### 6. Inspect Runs with the Rich TUI & Evidence Report
 ```bash
-factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --out runs/replay \
-  --replay runs/submission_5/llm_cache
-```
-Replay uses the model name and seed recorded in the cache's `manifest.json`. If the run asks for anything not in the cache (different commit, code version or prompts), it stops with exit code `2` instead of calling a model. Profiling and Harbor/Docker validation still run for real. Use `--llm-cache <dir>` to record elsewhere, or `--no-llm-cache` to disable recording.
-
-### 6. What Each Command Needs (Network and Keys)
-Checks that can't run make the command **fail**, not pass silently. Use this table to choose what to provide, or which flag to use instead:
-
-| Command | Internet | Model endpoint | Fails with no access | Opt-out |
-|---|---|---|---|---|
-| `harbor run -a nop` / `-a oracle` | Yes: the task's Docker image fetches click from GitHub and installs from PyPI on first build | No | Docker build error | none |
-| `factory validate` | Yes: same Docker build | Yes, for the G4 judge: `JUDGE_*`, otherwise `OPENAI_*` / `MODEL_NAME`, otherwise local Ollama at `localhost:11434` | G4 fails for every task (`fail_closed: LLM judge did not return a verdict`) | `--skip-llm-judge` (G4 = structural check only, recorded as `llm_judged: false`) |
-| `factory run` | Yes: Docker, plus `git fetch origin main` for the novelty check | Yes (`OPENAI_*`, `MODEL_NAME`, or local Ollama) | No upstream: exit `1` ("Novelty check unavailable"), before any model call | `--no-fetch` uses the local `origin/main`, which must already exist in the clone |
-| `factory run --replay <cache>` | Yes: Docker and the novelty fetch | **No** | exit `2` on a cache miss | `--no-fetch` as above |
-
-Notes:
-- `--no-fetch` doesn't skip novelty. It checks against whatever `origin/main` the clone already has. A clone that doesn't link back to GitHub (no `origin/main`, e.g. a tarball or `git clone --single-branch` of a tag) can't use it, so clone as in step 3.
-- On replay, upstream may have moved since the run was recorded. If a newly merged upstream feature now matches a proposal, that proposal is rejected. To compare against the same upstream as the recording, check `upstream_sha` in the recorded run's `novelty_corpus.json`, then run with `--no-fetch` against a clone whose `origin/main` is at that SHA.
-- With no key at all, judges can still check the packages with the two `harbor run` commands in step 4 (Docker and internet only).
-
-### 7. Inspect or Live-Watch Runs with the Rich TUI
-Shows the run's headline numbers (tasks valid, buckets covered, average mutation score, rejected candidates), the pipeline funnel, a per-task gate scorecard with the reason for any failure, and an inspector for each task's `instruction.md`, reference patch, gates and feature tests, plus rejected candidates and the live log. It is read-only and works offline on Linux, macOS and Windows:
-```bash
-factory tui --out runs/latest                # Interactive live watcher (press ? for keys)
-factory tui --out runs/latest --once         # Non-interactive single snapshot
-factory run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --out runs/latest --tui
+factory tui --out runs/submission_5          # Interactive live dashboard (? for keybindings)
+factory tui --out runs/submission_5 --once   # Single non-interactive snapshot
+factory report --out runs/submission_5       # Generate Markdown scorecard (REPORT.md)
 ```
 
-| Keys | Action |
+| Key | Action |
 |---|---|
 | `↑`/`↓`, `j`/`k` | Select task |
-| `Tab`, `←`/`→`, `1`–`5` | Switch view: Spec, Diff, Gates & Tests, Guards, Log |
-| `PgUp`/`PgDn`, `Space`/`b`, `J`/`K`, `Home`/`End` | Scroll the current view |
-| `?` | Help: keys and what each gate proves |
-| `r` / `q` | Reload / quit |
+| `Tab`, `←`/`→`, `1`–`5` | Switch inspector tab: `Spec`, `Diff`, `Gates & Tests`, `Guards`, `Log` |
+| `PgUp`/`PgDn`, `Space`/`b`, `Home`/`End` | Scroll current view |
+| `?` / `r` / `q` | Help / Reload / Quit |
+
+---
+
+## Command Access & Fail-Closed Behavior
+
+| Command | Network | Model Endpoint | On Missing Access | Opt-Out Flag |
+|---|---|---|---|---|
+| `harbor run -a nop` / `-a oracle` | Yes (Docker image build) | No | Docker build error | None |
+| `factory validate` | Yes (Docker build) | Yes (`JUDGE_*` / `OPENAI_*` / Ollama) | `G4` fails closed | `--skip-llm-judge` (structural check only) |
+| `factory run` | Yes (Docker + `git fetch origin main`) | Yes (`OPENAI_*` / Ollama) | Exits `1` before LLM calls | `--no-fetch` (uses local `origin/main`) |
+| `factory run --replay <cache>` | Yes (Docker + `git fetch origin main`) | **No** | Exits `2` on cache miss | `--no-fetch` |
 
 ---
 
 ## Generated Task Package Structure (Harbor `0.25.x`)
 
-Each generated task is a self-contained folder:
 ```text
 <task-name>/
 ├── instruction.md          # ONLY file visible to the evaluated AI agent
-├── task.toml               # schema_version = "1.4", base_commit, verifier/environment config
+├── task.toml               # schema_version, base_commit, verifier/environment config
 ├── environment/Dockerfile  # Pinned Python + bash + click at base_commit (no tests/, no solution/)
 ├── solution/solve.sh       # Reference patch applied via git apply
 └── tests/
@@ -144,35 +202,11 @@ Each generated task is a self-contained folder:
 
 ---
 
-## Declared Tools & Repository Layout
+## Repository Layout & Declared Tools
 
-- **Target Repository:** `pallets/click` (`BSD-3-Clause`, pinned at tag `8.5.1` / `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`)
-- **Tooling:** Python `3.12+` (tested on `3.12.13` and container `3.13`), `harbor==0.25.0`, Docker (`29.9.0` on `linux/x86_64`), `pytest==9.2.0`, Python `ast`
-- **Declared LLM Model (Phase 5 F-Run):** `gemini-flash-lite-latest` via Google AI Studio OpenAI-compatible free tier (`https://generativelanguage.googleapis.com/v1beta/openai/`)
-- **Repository Layout:**
-  - `src/task_factory/` — factory CLI and pipeline modules
-  - `tests/` — factory unit & integration tests (`28/28` passing)
-  - `.agents/skills/` — workspace skills (`11` skills)
-  - `.workflows/` — agentic workflow routing (`AGENTS.md`), live state (`ANCHOR.md`), subagents, and skills
-  - `ARCHITECTURE.md` — full technical architecture and Mermaid diagrams
-  - `TECH_DOC.md` — submission technical document (design, gates, models, variation strategy, results, known limitations)
-  - `DECISIONS.md` & `OPEN_QUESTIONS.md` — engineering decision log and open risks
-  - `requirements.lock` — pinned dependency lockfile
-
----
-
-## Phase 5 & Phase 6 Validation Summary (`runs/final_5/`, `linux/x86_64`)
-
-Baseline: `2434` stable passing tests (3/3 runs, `0` flaky) and `17` modules / `367` symbols mapped via AST. From `15` proposed candidates (`4` rejected by `G8_variation`), all **5 distinct tasks** were authored across all 5 buckets and passed full Harbor CLI validation (`factory validate --with-mutation --with-flakiness`: `G1_nop`, `G2_oracle`, `G3_mutation`, `G4_spec_alignment` (structural check only, see below), `G5_flakiness` 3x, `G6_hygiene`) on `linux/x86_64`:
-
-| Task | Bucket | `G1 nop` | `G2 oracle` | `G3` Mutation | `G4` | `G5` 3x | `G6` |
-|---|---|---|---|---|---|---|---|
-| `add-strict-option-conflict-rule` | `new_rule` | `0.0` (P2P pass) | `1.0` (6/6) | `13/15` (`0.8667`) | Pass | Pass | Clean |
-| `context-scoped-theme-defaults` | `config_defaults` | `0.0` (P2P pass) | `1.0` (6/6) | `8/10` (`0.8000`) | Pass | Pass | Clean |
-| `group-command-alias-interaction` | `feature_interaction` | `0.0` (P2P pass) | `1.0` (7/7) | `12/15` (`0.8000`) | Pass | Pass | Clean |
-| `interactive-prompt-type-validation` | `validation_semantics` | `0.0` (P2P pass) | `1.0` (7/7) | `3/3` (`1.0000`) | Pass | Pass | Clean |
-| `markdown-help-output-formatter` | `output_formatting` | `0.0` (P2P pass) | `1.0` (7/7) | `5/5` (`1.0000`) | Pass | Pass | Clean |
-
-- **Manual Fixes Applied & Documented:** See `runs/final_5/EVIDENCE_REPORT.md` Section 5 (fixed subclass ordering below `HelpFormatter` in `formatting.py`, `Option.__init__` `conflicts_with` handling, standalone `CliRunner` / `visible_prompt_func` test fixtures, `prompt_with_validation` export, and `G6` signature line-wrapping). Pipeline root causes were also fixed in `src/task_factory/author/author.py`, `src/task_factory/llm/client.py`, `src/task_factory/gates/mutation.py`, `src/task_factory/report/evidence.py`, and `src/task_factory/cli.py`.
-- **G4 note:** these results predate the LLM judge being wired into `factory validate`, so the `Pass` above means every task has numbered requirements and `test_*` functions. Re-running `factory validate` now also runs the judge (set `JUDGE_MODEL` etc. to a different model family than the author). UNVERIFIED: the 5 tasks have not yet been re-validated with the judge.
-- **Harbor Compose Note:** Running `harbor run` / `factory validate` on Arch/Omarchy requires `docker-compose` and `docker-buildx` alongside `docker`.
+- **`src/task_factory/`** — CLI (`cli.py`), Rich TUI (`tui.py`), `profile/`, `map/`, `propose/`, `author/`, `gates/`, `harbor/`, `harness/`, `llm/`, `report/`
+- **`tests/`** — `80` automated unit & integration tests (`pytest -q`)
+- **`scripts/demo.sh`** — one-command offline replay & report script
+- **`docs/`** — Project Brief, background research, and engineering notes
+- **`pyproject.toml` & `requirements.lock`** — Python `>=3.12`, `harbor==0.25.*`, `openai`, `pydantic`, `python-dotenv`, `rich`
+- **Target Repository:** `pallets/click` (`BSD-3-Clause`, pinned at `8.5.1` / `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`)
