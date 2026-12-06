@@ -322,9 +322,10 @@ def _dispatch(args: argparse.Namespace) -> int:
         idx = 0
         while len(validated_tasks) < args.n:
             if idx >= len(queue):
-                if refill_rounds >= 2 or args.n <= 0:
+                if refill_rounds >= 3 or args.n <= 0:
                     break
                 refill_rounds += 1
+                bucket_fallback_counts.clear()
                 missing_buckets = [b for b in VARIATION_BUCKETS if b not in covered_buckets]
                 if not missing_buckets:
                     break
