@@ -144,7 +144,7 @@ def _format_gate_cell(gates: dict[str, dict[str, Any]], name: str) -> str:
             return "PASS"
         if m.get("over_specified_likely"):
             return "WARN (over-spec)"
-        return "PASS" if ok else "FAIL"
+        return "WARN (patch/gen)" if m.get("alt_passed") is False else ("PASS" if ok else "FAIL")
     return "PASS" if ok else "FAIL"
 
 
