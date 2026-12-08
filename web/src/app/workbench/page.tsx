@@ -33,16 +33,16 @@ function GateBadge({
 }) {
   if (passed === undefined) {
     return (
-      <span className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-mono bg-slate-800/80 text-slate-400 border border-slate-700/60">
+      <span className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-mono bg-white/10 text-[#E5E2DC]/70 border border-white/15">
         {label}
       </span>
     );
   }
   const style = passed
-    ? "bg-emerald-500/12 text-emerald-300 border-emerald-500/35"
+    ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/35"
     : diagnostic
-    ? "bg-amber-500/12 text-amber-300 border-amber-500/35"
-    : "bg-rose-500/12 text-rose-300 border-rose-500/35";
+    ? "bg-[#FACC15]/15 text-[#FACC15] border-[#FACC15]/40"
+    : "bg-rose-500/15 text-rose-300 border-rose-400/35";
   return (
     <span
       className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-mono border ${style}`}
@@ -69,15 +69,15 @@ function MutationMeter({ gate }: { gate?: GateResult }) {
               idx < killed
                 ? gate?.passed
                   ? "bg-emerald-400"
-                  : "bg-amber-400"
-                : "bg-slate-800"
+                  : "bg-[#FACC15]"
+                : "bg-white/15"
             }`}
           />
         ))}
       </div>
       <span
         className={`text-xs font-mono ${
-          gate?.passed ? "text-emerald-300" : "text-amber-300"
+          gate?.passed ? "text-emerald-300" : "text-[#FACC15]"
         }`}
       >
         {pct}% ({killed}/{total})
@@ -194,22 +194,22 @@ export default function WorkbenchPage() {
       | undefined) ?? [];
 
   return (
-    <div className="min-h-screen bg-[#070B12] text-slate-100">
+    <div className="min-h-screen bg-[#1D222B] text-[#F4F3EF]">
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#070B12]/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex flex-wrap items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#1D222B]/90 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-6 h-16 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="px-2.5 py-1.5 rounded-lg border border-slate-800 bg-[#0E1522] hover:border-slate-600 text-xs font-mono text-slate-300 hover:text-white transition-colors"
+              className="px-3 py-1.5 rounded-lg border border-white/15 bg-[#151920] hover:border-[#FACC15] text-xs font-mono text-[#E5E2DC] hover:text-[#FACC15] transition-colors"
             >
               ← Overview
             </Link>
             <div>
-              <h1 className="text-sm sm:text-base font-semibold tracking-tight text-white">
-                Verification Workbench
+              <h1 className="font-display text-sm sm:text-base font-bold tracking-tight text-white">
+                fail2pass Verification Workbench
               </h1>
-              <p className="text-[11px] font-mono text-slate-400">
+              <p className="text-[11px] font-mono text-[#E5E2DC]/65">
                 pallets/click@8.5.1 · base{" "}
                 {run?.base_commit.slice(0, 8) || "cf19179e"}
               </p>
@@ -221,8 +221,8 @@ export default function WorkbenchPage() {
               title={`API endpoint: ${API_BASE}`}
               className={`px-2.5 py-1 rounded-md border ${
                 health?.live_backend
-                  ? "bg-emerald-500/10 border-emerald-500/35 text-emerald-300"
-                  : "bg-amber-500/10 border-amber-500/35 text-amber-300"
+                  ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300"
+                  : "bg-[#FACC15]/15 border-[#FACC15]/40 text-[#FACC15]"
               }`}
             >
               {health?.live_backend
@@ -232,8 +232,8 @@ export default function WorkbenchPage() {
             <span
               className={`px-2.5 py-1 rounded-md border ${
                 health?.docker_available && health?.harbor_available
-                  ? "bg-emerald-500/10 border-emerald-500/35 text-emerald-300"
-                  : "bg-slate-900 border-slate-800 text-slate-300"
+                  ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300"
+                  : "bg-[#151920] border-white/15 text-[#E5E2DC]/80"
               }`}
             >
               {health?.docker_available && health?.harbor_available
@@ -244,69 +244,71 @@ export default function WorkbenchPage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* Selected Task Proof Strip */}
+      <main className="max-w-7xl mx-auto px-6 py-6 space-y-6">
+        {/* Putty Grey Contract Proof Bar */}
         {selectedTask && (
-          <section className="rounded-xl border border-slate-800 bg-[#0E1522] p-4 grid md:grid-cols-3 gap-4 items-center">
+          <section className="rounded-2xl bg-[#E5E2DC] text-[#1D222B] p-4 grid md:grid-cols-3 gap-4 items-center shadow-lg">
             <div className="flex items-center gap-3">
-              <span className="px-2.5 py-1 rounded-md bg-rose-500/15 border border-rose-500/35 font-mono text-xs text-rose-300">
+              <span className="px-2.5 py-1 rounded-md bg-[#1D222B] font-mono text-xs font-bold text-rose-300">
                 nop = 0.0
               </span>
               <div className="text-xs">
-                <div className="font-medium text-slate-200">
+                <div className="font-semibold text-[#1D222B]">
                   Unpatched Container
                 </div>
-                <div className="text-slate-400 font-mono">
+                <div className="text-[#1D222B]/70 font-mono">
                   {selectedNop?.detail || "Feature tests fail, 2,434 P2P pass"}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 md:border-x md:border-slate-800 md:px-4">
-              <span className="px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/35 font-mono text-xs text-emerald-300">
+            <div className="flex items-center gap-3 md:border-x md:border-[#1D222B]/15 md:px-4">
+              <span className="px-2.5 py-1 rounded-md bg-[#1D222B] font-mono text-xs font-bold text-emerald-300">
                 oracle = 1.0
               </span>
               <div className="text-xs">
-                <div className="font-medium text-slate-200">
+                <div className="font-semibold text-[#1D222B]">
                   With solve.sh Patch
                 </div>
-                <div className="text-slate-400 font-mono">
+                <div className="text-[#1D222B]/70 font-mono">
                   {selectedOracle?.detail || "All feature + regression pass"}
                 </div>
               </div>
             </div>
 
             <div className="flex flex-col gap-1 md:pl-2">
-              <div className="text-[11px] font-mono text-slate-400 uppercase">
+              <div className="text-[11px] font-mono text-[#1D222B]/70 uppercase font-semibold">
                 G3 7-Op AST Mutation Kill Meter
               </div>
-              <MutationMeter gate={selectedG3} />
+              <div className="rounded-md bg-[#1D222B] px-2.5 py-1.5 w-fit">
+                <MutationMeter gate={selectedG3} />
+              </div>
             </div>
           </section>
         )}
 
         {/* Scorecard Table */}
-        <section className="rounded-xl border border-slate-800 bg-[#0E1522] overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <section className="rounded-2xl border border-white/10 bg-[#151920] overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-white">
+              <h2 className="font-display text-sm font-bold text-white">
                 Stage-6 Validated Tasks (5 / 5 Change Buckets)
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#E5E2DC]/70">
                 Select any task to inspect its agent-visible spec, reference diff, tests, mutants, or run live checks.
               </p>
             </div>
             <div className="flex items-center gap-3 text-[11px] font-mono">
               <span className="text-emerald-300">■ Hard Gate Pass</span>
-              <span className="text-amber-300">■ Diagnostic Signal</span>
+              <span className="text-[#FACC15]">■ Diagnostic Signal</span>
             </div>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-[#080D14] text-[11px] font-mono text-slate-400 uppercase border-b border-slate-800">
+              <thead className="bg-[#11141A] text-[11px] font-mono text-[#E5E2DC]/65 uppercase border-b border-white/10">
                 <tr>
-                  <th className="px-4 py-2.5">Task Slug</th>
+                  <th className="px-5 py-2.5">Task Slug</th>
                   <th className="px-4 py-2.5">Bucket</th>
                   <th className="px-4 py-2.5">G1 nop</th>
                   <th className="px-4 py-2.5">G2 oracle</th>
@@ -315,7 +317,7 @@ export default function WorkbenchPage() {
                   <th className="px-4 py-2.5">G5 / G6 / G7</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody className="divide-y divide-white/10">
                 {run?.tasks.map((t) => {
                   const selected = t.slug === selectedSlug;
                   return (
@@ -323,14 +325,14 @@ export default function WorkbenchPage() {
                       key={t.slug}
                       onClick={() => setSelectedSlug(t.slug)}
                       className={`cursor-pointer transition-colors ${
-                        selected ? "bg-sky-500/10" : "hover:bg-slate-800/35"
+                        selected ? "bg-[#FACC15]/10" : "hover:bg-white/5"
                       }`}
                     >
-                      <td className="px-4 py-3 font-mono text-xs font-medium text-sky-300">
+                      <td className="px-5 py-3 font-mono text-xs font-semibold text-[#FACC15]">
                         {selected ? "▶ " : ""}
                         {t.slug}
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs text-slate-300">
+                      <td className="px-4 py-3 font-mono text-xs text-[#E5E2DC]">
                         {t.bucket}
                       </td>
                       <td className="px-4 py-3">
@@ -366,14 +368,14 @@ export default function WorkbenchPage() {
 
         {/* Task Inspector */}
         {detail && (
-          <section className="rounded-xl border border-slate-800 bg-[#0E1522] overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <section className="rounded-2xl border border-white/10 bg-[#151920] overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-white font-mono">
                   {detail.slug}
                 </h2>
-                <p className="text-xs text-slate-400">
-                  Bucket <span className="text-sky-300 font-mono">{detail.bucket}</span> ·{" "}
+                <p className="text-xs text-[#E5E2DC]/70">
+                  Bucket <span className="text-[#FACC15] font-mono">{detail.bucket}</span> ·{" "}
                   {detail.fail_to_pass.length} feature tests ·{" "}
                   {detail.pass_to_pass_count} regression tests
                 </p>
@@ -394,10 +396,10 @@ export default function WorkbenchPage() {
                     role="tab"
                     aria-selected={tab === key}
                     onClick={() => setTab(key)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-mono transition-colors focus:outline-none focus:ring-2 focus:ring-sky-400 ${
+                    className={`px-3 py-1.5 rounded-md text-xs font-mono transition-colors focus:outline-none focus:ring-2 focus:ring-[#FACC15] ${
                       tab === key
-                        ? "bg-sky-400 text-slate-950 font-semibold"
-                        : "bg-[#080D14] text-slate-300 border border-slate-800 hover:border-sky-400/50"
+                        ? "bg-[#FACC15] text-[#1D222B] font-bold"
+                        : "bg-[#1D222B] text-[#E5E2DC] border border-white/10 hover:border-[#FACC15]/50"
                     }`}
                   >
                     {label}
@@ -406,25 +408,25 @@ export default function WorkbenchPage() {
               </div>
             </div>
 
-            <div className="p-4">
+            <div className="p-5">
               {tab === "spec" && (
                 <div className="grid lg:grid-cols-3 gap-4">
                   <div className="lg:col-span-2 space-y-2">
-                    <div className="text-xs font-mono text-slate-400">
+                    <div className="text-xs font-mono text-[#E5E2DC]/70">
                       instruction.md (the only file visible to evaluated agents)
                     </div>
-                    <pre className="p-4 rounded-lg bg-[#080D14] border border-slate-800 text-xs text-slate-200 overflow-x-auto whitespace-pre-wrap leading-relaxed max-h-[480px]">
+                    <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#F4F3EF] overflow-x-auto whitespace-pre-wrap leading-relaxed max-h-[480px]">
                       {detail.instruction_md}
                     </pre>
                   </div>
                   <div className="space-y-3">
-                    <div className="text-xs font-mono text-slate-400">
+                    <div className="text-xs font-mono text-[#E5E2DC]/70">
                       task.toml & Dockerfile
                     </div>
-                    <pre className="p-4 rounded-lg bg-[#080D14] border border-slate-800 text-xs text-slate-300 overflow-x-auto whitespace-pre-wrap max-h-[240px]">
+                    <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#E5E2DC] overflow-x-auto whitespace-pre-wrap max-h-[240px]">
                       {detail.task_toml}
                     </pre>
-                    <pre className="p-4 rounded-lg bg-[#080D14] border border-slate-800 text-xs text-slate-400 overflow-x-auto whitespace-pre-wrap max-h-[220px]">
+                    <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#E5E2DC]/75 overflow-x-auto whitespace-pre-wrap max-h-[220px]">
                       {detail.dockerfile}
                     </pre>
                   </div>
@@ -433,10 +435,10 @@ export default function WorkbenchPage() {
 
               {tab === "diff" && (
                 <div className="space-y-2">
-                  <div className="text-xs font-mono text-slate-400">
+                  <div className="text-xs font-mono text-[#E5E2DC]/70">
                     solution/solve.sh (oracle patch applied via git apply)
                   </div>
-                  <pre className="p-4 rounded-lg bg-[#080D14] border border-slate-800 text-xs overflow-x-auto max-h-[500px] leading-relaxed">
+                  <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs overflow-x-auto max-h-[500px] leading-relaxed">
                     {detail.solve_sh.split("\n").map((line, i) => {
                       const cls =
                         line.startsWith("+") && !line.startsWith("+++")
@@ -444,8 +446,8 @@ export default function WorkbenchPage() {
                           : line.startsWith("-") && !line.startsWith("---")
                           ? "text-rose-300"
                           : line.startsWith("@@")
-                          ? "text-sky-300"
-                          : "text-slate-300";
+                          ? "text-[#FACC15]"
+                          : "text-[#E5E2DC]";
                       return (
                         <div key={i} className={cls}>
                           {line}
@@ -459,17 +461,17 @@ export default function WorkbenchPage() {
               {tab === "gates" && (
                 <div className="grid lg:grid-cols-2 gap-4">
                   <div className="space-y-3">
-                    <div className="text-xs font-mono text-slate-400">
+                    <div className="text-xs font-mono text-[#E5E2DC]/70">
                       Gate Evidence (G1–G8c)
                     </div>
                     <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
                       {detail.evidence.gates?.map((g) => (
                         <div
                           key={g.gate}
-                          className="p-3 rounded-lg bg-[#080D14] border border-slate-800 text-xs space-y-1"
+                          className="p-3 rounded-xl bg-[#11141A] border border-white/10 text-xs space-y-1"
                         >
                           <div className="flex items-center justify-between">
-                            <span className="font-mono font-semibold text-sky-300">
+                            <span className="font-mono font-semibold text-[#FACC15]">
                               {g.gate}
                             </span>
                             <GateBadge
@@ -483,7 +485,7 @@ export default function WorkbenchPage() {
                               ].includes(g.gate)}
                             />
                           </div>
-                          <p className="text-slate-300 leading-relaxed">
+                          <p className="text-[#E5E2DC] leading-relaxed">
                             {g.detail}
                           </p>
                         </div>
@@ -491,11 +493,11 @@ export default function WorkbenchPage() {
                     </div>
 
                     {survivingMutants.length > 0 && (
-                      <div className="p-3 rounded-lg bg-[#080D14] border border-amber-500/25 space-y-1.5">
-                        <div className="text-xs font-mono text-amber-300">
+                      <div className="p-3 rounded-xl bg-[#11141A] border border-[#FACC15]/30 space-y-1.5">
+                        <div className="text-xs font-mono text-[#FACC15]">
                           Surviving Mutants ({survivingMutants.length})
                         </div>
-                        <div className="space-y-1 text-[11px] font-mono text-slate-400 max-h-28 overflow-y-auto">
+                        <div className="space-y-1 text-[11px] font-mono text-[#E5E2DC]/75 max-h-28 overflow-y-auto">
                           {survivingMutants.map((m, idx) => (
                             <div key={idx}>
                               {String(m.file)}:{String(m.line)} ({String(m.operator)})
@@ -507,10 +509,10 @@ export default function WorkbenchPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <div className="text-xs font-mono text-slate-400">
+                    <div className="text-xs font-mono text-[#E5E2DC]/70">
                       tests/test_feature.py ({detail.fail_to_pass.length} fail_to_pass tests)
                     </div>
-                    <pre className="p-4 rounded-lg bg-[#080D14] border border-slate-800 text-xs text-slate-200 overflow-x-auto max-h-[500px]">
+                    <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#F4F3EF] overflow-x-auto max-h-[500px]">
                       {detail.test_feature_py}
                     </pre>
                   </div>
@@ -522,54 +524,54 @@ export default function WorkbenchPage() {
                   <div className="flex flex-wrap gap-2">
                     <button
                       onClick={handleRunHygiene}
-                      className="px-3.5 py-2 rounded-md bg-sky-400 hover:bg-sky-300 text-slate-950 font-mono text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-300"
+                      className="px-4 py-2 rounded-lg bg-[#FACC15] hover:bg-[#FDE047] text-[#1D222B] font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#FACC15]"
                     >
                       Run G6 hygiene check
                     </button>
                     <button
                       onClick={() => handleStartHarbor("nop")}
-                      className="px-3.5 py-2 rounded-md bg-[#080D14] hover:bg-slate-800 border border-slate-700 text-slate-100 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-sky-400"
+                      className="px-4 py-2 rounded-lg bg-[#1D222B] hover:bg-white/10 border border-white/15 text-[#F4F3EF] font-mono text-xs"
                     >
                       Run Harbor nop
                     </button>
                     <button
                       onClick={() => handleStartHarbor("oracle")}
-                      className="px-3.5 py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-semibold"
                     >
                       Run Harbor oracle
                     </button>
                     <a
                       href={getTaskDownloadUrl(detail.slug)}
-                      className="px-3.5 py-2 rounded-md bg-[#080D14] hover:bg-slate-800 border border-slate-700 text-sky-300 font-mono text-xs"
+                      className="px-4 py-2 rounded-lg bg-[#E5E2DC] hover:bg-white text-[#1D222B] font-mono text-xs font-semibold"
                     >
                       Download Harbor package (.zip)
                     </a>
                   </div>
 
                   {hygieneResult && (
-                    <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-xs font-mono text-emerald-200">
+                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-xs font-mono text-emerald-200">
                       G6_hygiene: {hygieneResult.passed ? "PASS" : "FAIL"} —{" "}
                       {hygieneResult.detail}
                     </div>
                   )}
                   {hygieneError && (
-                    <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/35 text-xs font-mono text-amber-200">
+                    <div className="p-3 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]/40 text-xs font-mono text-[#FACC15]">
                       {hygieneError} — Start FastAPI locally or set NEXT_PUBLIC_API_URL.
                     </div>
                   )}
 
                   {harborError && (
-                    <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/35 text-xs font-mono text-amber-200">
+                    <div className="p-3 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]/40 text-xs font-mono text-[#FACC15]">
                       {harborError} — Use the Harbor CLI commands below on a Docker host.
                     </div>
                   )}
 
                   {harborJob && (
-                    <div className="p-3 rounded-lg bg-[#080D14] border border-slate-800 space-y-2">
+                    <div className="p-3 rounded-xl bg-[#11141A] border border-white/10 space-y-2">
                       <div className="flex items-center justify-between text-xs font-mono">
                         <span>
                           Job {harborJob.job_id} ({harborJob.agent}) —{" "}
-                          <span className="text-sky-300">{harborJob.status}</span>
+                          <span className="text-[#FACC15]">{harborJob.status}</span>
                         </span>
                         {harborJob.reward !== null && (
                           <span className="text-emerald-300 font-semibold">
@@ -577,14 +579,14 @@ export default function WorkbenchPage() {
                           </span>
                         )}
                       </div>
-                      <pre className="text-xs text-slate-300 overflow-x-auto max-h-64 whitespace-pre-wrap">
+                      <pre className="text-xs text-[#E5E2DC] overflow-x-auto max-h-64 whitespace-pre-wrap">
                         {harborJob.logs || "Waiting for Harbor container output..."}
                       </pre>
                     </div>
                   )}
 
-                  <div className="p-4 rounded-lg bg-[#080D14] border border-slate-800 space-y-2.5">
-                    <div className="text-xs font-mono text-slate-400">
+                  <div className="p-4 rounded-xl bg-[#11141A] border border-white/10 space-y-2.5">
+                    <div className="text-xs font-mono text-[#E5E2DC]/70">
                       Independent Harbor 0.25.x verification commands:
                     </div>
                     {(["nop", "oracle"] as const).map((agent) => {
@@ -592,14 +594,14 @@ export default function WorkbenchPage() {
                       return (
                         <div
                           key={agent}
-                          className="flex items-center justify-between gap-2 bg-[#0E1522] px-3 py-2 rounded border border-slate-800"
+                          className="flex items-center justify-between gap-2 bg-[#1D222B] px-3 py-2 rounded-lg border border-white/10"
                         >
-                          <code className="text-xs text-slate-200 overflow-x-auto">
+                          <code className="text-xs text-[#F4F3EF] overflow-x-auto">
                             {cmd}
                           </code>
                           <button
                             onClick={() => copyCommand(cmd)}
-                            className="shrink-0 px-2.5 py-1 rounded bg-[#080D14] hover:bg-slate-800 border border-slate-700 text-xs font-mono text-sky-300"
+                            className="shrink-0 px-2.5 py-1 rounded bg-[#151920] hover:border-[#FACC15] border border-white/15 text-xs font-mono text-[#FACC15]"
                           >
                             {copiedCmd === cmd ? "Copied" : "Copy"}
                           </button>
@@ -614,25 +616,25 @@ export default function WorkbenchPage() {
                 <div className="grid lg:grid-cols-2 gap-4">
                   <form onSubmit={handlePropose} className="space-y-3">
                     <div>
-                      <label className="block text-xs font-mono text-slate-400 mb-1">
+                      <label className="block text-xs font-mono text-[#E5E2DC]/75 mb-1">
                         New Feature Idea (pallets/click)
                       </label>
                       <input
                         value={idea}
                         onChange={(e) => setIdea(e.target.value)}
-                        className="w-full px-3 py-2 rounded-md bg-[#080D14] border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400"
+                        className="w-full px-3 py-2 rounded-lg bg-[#11141A] border border-white/15 text-sm text-white focus:outline-none focus:border-[#FACC15]"
                         required
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-mono text-slate-400 mb-1">
+                        <label className="block text-xs font-mono text-[#E5E2DC]/75 mb-1">
                           Change Bucket (G8)
                         </label>
                         <select
                           value={bucket}
                           onChange={(e) => setBucket(e.target.value)}
-                          className="w-full px-3 py-2 rounded-md bg-[#080D14] border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400"
+                          className="w-full px-3 py-2 rounded-lg bg-[#11141A] border border-white/15 text-sm text-white focus:outline-none focus:border-[#FACC15]"
                         >
                           <option value="new_rule">new_rule</option>
                           <option value="config_defaults">config_defaults</option>
@@ -642,45 +644,45 @@ export default function WorkbenchPage() {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-mono text-slate-400 mb-1">
+                        <label className="block text-xs font-mono text-[#E5E2DC]/75 mb-1">
                           Target Module
                         </label>
                         <input
                           value={targetModule}
                           onChange={(e) => setTargetModule(e.target.value)}
-                          className="w-full px-3 py-2 rounded-md bg-[#080D14] border border-slate-700 text-sm text-white font-mono focus:outline-none focus:border-sky-400"
+                          className="w-full px-3 py-2 rounded-lg bg-[#11141A] border border-white/15 text-sm text-white font-mono focus:outline-none focus:border-[#FACC15]"
                         />
                       </div>
                     </div>
                     <button
                       type="submit"
                       disabled={proposeBusy}
-                      className="px-4 py-2 rounded-md bg-sky-400 hover:bg-sky-300 text-slate-950 font-mono text-xs font-semibold disabled:opacity-50"
+                      className="px-4 py-2 rounded-lg bg-[#FACC15] hover:bg-[#FDE047] text-[#1D222B] font-mono text-xs font-bold disabled:opacity-50"
                     >
                       {proposeBusy ? "Checking gates..." : "Run pre-gate check"}
                     </button>
                   </form>
 
-                  <div className="p-4 rounded-lg bg-[#080D14] border border-slate-800 space-y-3">
+                  <div className="p-4 rounded-xl bg-[#11141A] border border-white/10 space-y-3">
                     {!proposeOut ? (
-                      <p className="text-xs text-slate-400 leading-relaxed">
+                      <p className="text-xs text-[#E5E2DC]/70 leading-relaxed">
                         Enter a Click feature idea to run G7 lexical novelty, G8 bucket assignment, and G6 offline hygiene pre-checks.
                       </p>
                     ) : (
                       <>
                         <div className="flex items-center justify-between text-xs font-mono">
-                          <span className="text-sky-300">{proposeOut.task_slug}</span>
-                          <span className="text-slate-400">{proposeOut.mode}</span>
+                          <span className="text-[#FACC15]">{proposeOut.task_slug}</span>
+                          <span className="text-[#E5E2DC]/60">{proposeOut.mode}</span>
                         </div>
                         <div className="space-y-1.5">
                           {Object.entries(proposeOut.gates).map(([k, v]) => (
                             <div key={k} className="text-xs flex items-center gap-2">
                               <GateBadge passed={v.passed} label={k} />
-                              <span className="text-slate-300">{v.detail}</span>
+                              <span className="text-[#E5E2DC]">{v.detail}</span>
                             </div>
                           ))}
                         </div>
-                        <ul className="text-xs text-slate-300 space-y-1 pt-2 border-t border-slate-800">
+                        <ul className="text-xs text-[#E5E2DC]/85 space-y-1 pt-2 border-t border-white/10">
                           {proposeOut.requirements.map((r, idx) => (
                             <li key={idx}>{r}</li>
                           ))}
@@ -696,23 +698,23 @@ export default function WorkbenchPage() {
 
         {/* Rejected Candidates */}
         {run && run.rejected.length > 0 && (
-          <section className="rounded-xl border border-slate-800 bg-[#0E1522] p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-white">
+          <section className="rounded-2xl border border-white/10 bg-[#151920] p-5 space-y-3">
+            <h2 className="font-display text-sm font-bold text-white">
               Fail-Closed Guard Rejections ({run.rejected.length})
             </h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {run.rejected.map((r) => (
                 <div
                   key={r.task_slug}
-                  className="p-3 rounded-lg bg-[#080D14] border border-rose-500/25 text-xs space-y-1"
+                  className="p-3 rounded-xl bg-[#11141A] border border-rose-500/25 text-xs space-y-1"
                 >
                   <div className="font-mono text-rose-300 font-semibold">
                     {r.task_slug}
                   </div>
-                  <div className="font-mono text-slate-400">
+                  <div className="font-mono text-[#E5E2DC]/60">
                     {r.gate} · {r.bucket}
                   </div>
-                  <div className="text-slate-300">{r.reason}</div>
+                  <div className="text-[#E5E2DC]/85">{r.reason}</div>
                 </div>
               ))}
             </div>

@@ -21,7 +21,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "fail2pass — Benchmark Verification Workbench (Track 1)",
+  title: "fail2pass — Coding Task Factory (Track 1)",
   description:
     "Automated, fail-closed Coding Task Factory producing 5 Docker-validated Harbor 0.25.x new-feature benchmarks from pallets/click.",
 };
@@ -34,9 +34,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${spaceGrotesk.variable} ${ibmPlexSans.variable} ${jetbrainsMono.variable} dark h-full antialiased`}
+      className={`${spaceGrotesk.variable} ${ibmPlexSans.variable} ${jetbrainsMono.variable} h-full antialiased scroll-smooth`}
     >
-      <body className="min-h-full bg-[#0B1117] text-slate-100 flex flex-col selection:bg-sky-500/30 selection:text-sky-100">
+      <body className="min-h-full bg-[#1D222B] text-[#F4F3EF] flex flex-col selection:bg-[#FACC15] selection:text-[#1D222B]">
         {children}
       </body>
     </html>
