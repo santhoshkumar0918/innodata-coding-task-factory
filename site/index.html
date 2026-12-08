@@ -81,6 +81,7 @@ footer{padding:36px 0 56px;color:var(--muted);font-size:14px}
       in Harbor 0.25 format, with no manual task edits.</p>
     <div class="btns">
       <a class="btn primary" href="#results">See the results</a>
+      <a class="btn" href="https://codespaces.new/santhoshkumar0918/innodata-coding-task-factory?quickstart=1">Open in Codespaces</a>
       <a class="btn" href="#run">Run it yourself</a>
       <a class="btn" href="https://github.com/santhoshkumar0918/innodata-coding-task-factory">GitHub repository</a>
     </div>
@@ -220,7 +221,9 @@ factory tui --out runs/submission_5
 <span class="c"># check any generated task with Harbor</span>
 harbor run -p &lt;task_dir&gt; -a nop    -k 1 -o runs/val_nop    --no-delete -y   <span class="c"># expect 0.0</span>
 harbor run -p &lt;task_dir&gt; -a oracle -k 1 -o runs/val_oracle --no-delete -y   <span class="c"># expect 1.0</span></pre>
-    <p class="sub" style="margin-top:14px">Full setup, model configuration and the network/key requirements for each command are in the
+    <p class="sub" style="margin-top:14px">No local setup: <a href="https://codespaces.new/santhoshkumar0918/innodata-coding-task-factory?quickstart=1">open the repository in GitHub Codespaces</a>
+      (Python, Docker and the pinned dependencies are installed for you), or use the Docker image described in the README.</p>
+    <p class="sub">Full setup, model configuration and the network/key requirements for each command are in the
       <a href="https://github.com/santhoshkumar0918/innodata-coding-task-factory#quick-start">README</a>.</p>
   </div>
 </section>
