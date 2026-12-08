@@ -1,0 +1,2262 @@
+{
+  "run": {
+    "run_name": "submission_5",
+    "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+    "models": {
+      "propose": "gemini-flash-lite-latest",
+      "author": "gemini-flash-lite-latest",
+      "judge": "gemini-flash-lite-latest",
+      "solver": "gemini-flash-lite-latest"
+    },
+    "funnel": {
+      "proposed": 20,
+      "rejected_guards": 4,
+      "authored": 17,
+      "author_failures": 4,
+      "stage6_tasks": 5
+    },
+    "tasks": [
+      {
+        "slug": "context-parameter-source-chaining",
+        "title": "Context Parameter Source Chaining Interaction",
+        "bucket": "feature_interaction",
+        "summary": "Enable parameter source tracking to record the delegation chain when options are forwarded or inherited across nested subcommands.",
+        "valid": false,
+        "hard_gates_passed": true,
+        "gates": {
+          "G1_nop": {
+            "gate": "G1_nop",
+            "passed": true,
+            "detail": "reward=0.0 (feature_partial_0_of_6)",
+            "metrics": {
+              "reward": 0.0,
+              "p2p_exit": 0,
+              "f2p_passed": 0,
+              "f2p_total": 6,
+              "failure_classification": "assertion_error=5, missing_attribute_or_option=1",
+              "failure_reasons": {
+                "assertion_error": 5,
+                "missing_attribute_or_option": 1
+              }
+            }
+          },
+          "G2_oracle": {
+            "gate": "G2_oracle",
+            "passed": true,
+            "detail": "reward=1.0 (all_feature_and_regression_passed)",
+            "metrics": {
+              "reward": 1.0,
+              "p2p_exit": 0,
+              "f2p_passed": 6,
+              "f2p_total": 6
+            }
+          },
+          "G4_spec_alignment": {
+            "gate": "G4_spec_alignment",
+            "passed": true,
+            "detail": "All requirements are covered by tests and all assertions follow logically from the specification.",
+            "metrics": {
+              "requirements": 4,
+              "tests": 6,
+              "judge_model": "gemini-flash-lite-latest",
+              "prompt_version": "g4-align-v2",
+              "llm_judged": true,
+              "aligned": true,
+              "unmapped": [],
+              "under_specified": [],
+              "judge_independent_of_author": false
+            }
+          },
+          "G6_hygiene": {
+            "gate": "G6_hygiene",
+            "passed": true,
+            "detail": "clean",
+            "metrics": {
+              "issues": 0,
+              "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+            }
+          },
+          "G7_behavioral": {
+            "gate": "G7_behavioral",
+            "passed": true,
+            "detail": "fail_to_pass fails as expected across 2 upstream ref(s)",
+            "metrics": {
+              "checked_refs": [
+                {
+                  "ref": "origin/main",
+                  "sha": "08b803cf32ce",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                },
+                {
+                  "ref": "release:8.5.1",
+                  "sha": "cf19179e8e2f",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                }
+              ],
+              "already_present_on": []
+            }
+          },
+          "G3_mutation": {
+            "gate": "G3_mutation",
+            "passed": false,
+            "detail": "killed=9/15 score=0.6 (threshold=0.7, excluded_equiv=0, excluded_invalid=0)",
+            "metrics": {
+              "killed": 9,
+              "total": 15,
+              "score": 0.6,
+              "threshold": 0.7,
+              "excluded_equivalent": 0,
+              "excluded_invalid": 0,
+              "surviving_mutants": [
+                {
+                  "file": "src/click/core.py",
+                  "line": 741,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 746,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 752,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 748,
+                  "operator": "cmp_flip"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 763,
+                  "operator": "return_none"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 958,
+                  "operator": "return_none"
+                }
+              ]
+            }
+          },
+          "G5_flakiness": {
+            "gate": "G5_flakiness",
+            "passed": true,
+            "detail": "3x nop & oracle consistent",
+            "metrics": {
+              "repeats": 3,
+              "nop_consistent": true,
+              "oracle_consistent": true
+            }
+          },
+          "G8b_solvability": {
+            "gate": "G8b_solvability",
+            "passed": true,
+            "detail": "balanced: solved 2/2 (rate=1.0, avg_lines=51.0)",
+            "metrics": {
+              "pass_rate": 1.0,
+              "passed_count": 2,
+              "k": 2,
+              "flag": "balanced",
+              "avg_changed_lines": 51.0,
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 48,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                },
+                {
+                  "attempt": 2,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 54,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                }
+              ],
+              "solver_model": "gemini-flash-lite-latest",
+              "author_model": "gemini-flash-lite-latest",
+              "solver_independent_of_author": false,
+              "strict": false,
+              "repository": "https://github.com/pallets/click"
+            }
+          },
+          "G8c_alt_solution": {
+            "gate": "G8c_alt_solution",
+            "passed": true,
+            "detail": "WARNING: alt solution failed (over-specified tests likely) -> patch_or_suite: search block not found cleanly (matches=0)",
+            "metrics": {
+              "alt_passed": false,
+              "over_specified_likely": false,
+              "primary_approach": "Directly update `get_parameter_source` and add `get_parameter_source_chain` by recursively or iteratively traversing `self.parent` context links to collect recorded `ParameterSource` values for a given parameter name.",
+              "alternative_approach": "Implement parameter source chain tracking by storing a reference back or aggregating source resolution using a dedicated helper method on Context that traces the active context stack, checking each context's `_parameter_source` dictionary and bubbling up through parent contexts to build the exact list representing the delegation chain.",
+              "failing_tests": [],
+              "error": "search block not found cleanly (matches=0)",
+              "model": "gemini-flash-lite-latest"
+            }
+          }
+        },
+        "instruction_preview": "# Feature Specification: Context Parameter Source Chaining Interaction\n\n## Overview\nEnable parameter source tracking in Click to record and inspect the delegation chain when options/parameters are forwarded, inherited, or accessed across nested subcommands and parent contexts.\n\n#"
+      },
+      {
+        "slug": "default-map-file-loader",
+        "title": "Configuration File Default Map Loader",
+        "bucket": "config_defaults",
+        "summary": "Enable automatic loading of default parameter maps from external configuration files (INI or JSON) into command contexts.",
+        "valid": false,
+        "hard_gates_passed": true,
+        "gates": {
+          "G1_nop": {
+            "gate": "G1_nop",
+            "passed": true,
+            "detail": "reward=0.0 (feature_partial_0_of_6)",
+            "metrics": {
+              "reward": 0.0,
+              "p2p_exit": 0,
+              "f2p_passed": 0,
+              "f2p_total": 6,
+              "failure_classification": "missing_attribute_or_option=6",
+              "failure_reasons": {
+                "missing_attribute_or_option": 6
+              }
+            }
+          },
+          "G2_oracle": {
+            "gate": "G2_oracle",
+            "passed": true,
+            "detail": "reward=1.0 (all_feature_and_regression_passed)",
+            "metrics": {
+              "reward": 1.0,
+              "p2p_exit": 0,
+              "f2p_passed": 6,
+              "f2p_total": 6
+            }
+          },
+          "G4_spec_alignment": {
+            "gate": "G4_spec_alignment",
+            "passed": false,
+            "detail": "The test suite fails to cover several sub-requirements specified in the requirements: INI section merging and generic sections (DEFAULT/click) from R2, and precedence of existing default_map keys over loaded values from R3.",
+            "metrics": {
+              "requirements": 4,
+              "tests": 6,
+              "judge_model": "gemini-flash-lite-latest",
+              "prompt_version": "g4-align-v2",
+              "llm_judged": true,
+              "aligned": false,
+              "unmapped": [
+                "R2 (INI generic sections 'DEFAULT' or 'click', precedence/merging)",
+                "R3 (Existing keys explicitly present in self.default_map take precedence)"
+              ],
+              "under_specified": [],
+              "judge_independent_of_author": false
+            }
+          },
+          "G6_hygiene": {
+            "gate": "G6_hygiene",
+            "passed": true,
+            "detail": "clean",
+            "metrics": {
+              "issues": 0,
+              "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+            }
+          },
+          "G7_behavioral": {
+            "gate": "G7_behavioral",
+            "passed": true,
+            "detail": "fail_to_pass fails as expected across 2 upstream ref(s)",
+            "metrics": {
+              "checked_refs": [
+                {
+                  "ref": "origin/main",
+                  "sha": "08b803cf32ce",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                },
+                {
+                  "ref": "release:8.5.1",
+                  "sha": "cf19179e8e2f",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                }
+              ],
+              "already_present_on": []
+            }
+          },
+          "G3_mutation": {
+            "gate": "G3_mutation",
+            "passed": true,
+            "detail": "killed=12/15 score=0.8 (threshold=0.7, excluded_equiv=0, excluded_invalid=0)",
+            "metrics": {
+              "killed": 12,
+              "total": 15,
+              "score": 0.8,
+              "threshold": 0.7,
+              "excluded_equivalent": 0,
+              "excluded_invalid": 0,
+              "surviving_mutants": [
+                {
+                  "file": "src/click/core.py",
+                  "line": 979,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 945,
+                  "operator": "bool_negate"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 968,
+                  "operator": "arg_drop"
+                }
+              ]
+            }
+          },
+          "G5_flakiness": {
+            "gate": "G5_flakiness",
+            "passed": true,
+            "detail": "3x nop & oracle consistent",
+            "metrics": {
+              "repeats": 3,
+              "nop_consistent": true,
+              "oracle_consistent": true
+            }
+          },
+          "G8b_solvability": {
+            "gate": "G8b_solvability",
+            "passed": true,
+            "detail": "balanced: solved 1/2 (rate=0.5, avg_lines=171.0)",
+            "metrics": {
+              "pass_rate": 0.5,
+              "passed_count": 1,
+              "k": 2,
+              "flag": "balanced",
+              "avg_changed_lines": 171.0,
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 171,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                },
+                {
+                  "attempt": 2,
+                  "passed": false,
+                  "patch_applied": true,
+                  "changed_lines": 175,
+                  "p2p_exit": 1,
+                  "f2p_exit": 1,
+                  "error": null,
+                  "failing_count": 2
+                }
+              ],
+              "solver_model": "gemini-flash-lite-latest",
+              "author_model": "gemini-flash-lite-latest",
+              "solver_independent_of_author": false,
+              "strict": false,
+              "repository": "https://github.com/pallets/click"
+            }
+          },
+          "G8c_alt_solution": {
+            "gate": "G8c_alt_solution",
+            "passed": true,
+            "detail": "WARNING: alt solution failed (over-specified tests likely) -> patch_or_suite: search block not found cleanly (matches=0)",
+            "metrics": {
+              "alt_passed": false,
+              "over_specified_likely": false,
+              "primary_approach": "Directly implement format detection, parsing (json and configparser), file checking, and default_map merging within a single monolithic load_default_map_from_file method on Context in src/click/core.py, using built-in json and configparser modules.",
+              "alternative_approach": "Decouple file configuration loading by placing helper parsing and format detection functions in src/click/_utils.py (e.g. parse_config_file), allowing Context.load_default_map_from_file in src/click/core.py to delegate the I/O and parsing logic while handling context-specific merging and required/optional file existence handling.",
+              "failing_tests": [],
+              "error": "search block not found cleanly (matches=0)",
+              "model": "gemini-flash-lite-latest"
+            }
+          }
+        },
+        "instruction_preview": "# Feature Specification: Configuration File Default Map Loader\n\n## Overview\nEnable automatic loading of default parameter maps from external configuration files (INI or JSON format) into command contexts in Click.\n\n## Target Files\n- `src/click/core.py`\n- `src/click/_utils.py`\n\n##"
+      },
+      {
+        "slug": "command-alias-resolution",
+        "title": "Group Command Alias Resolution Rule",
+        "bucket": "new_rule",
+        "summary": "Allow command groups to register and resolve command aliases seamlessly during dispatch.",
+        "valid": false,
+        "hard_gates_passed": true,
+        "gates": {
+          "G1_nop": {
+            "gate": "G1_nop",
+            "passed": true,
+            "detail": "reward=0.0 (feature_partial_0_of_6)",
+            "metrics": {
+              "reward": 0.0,
+              "p2p_exit": 0,
+              "f2p_passed": 0,
+              "f2p_total": 6,
+              "failure_classification": "assertion_error=2, missing_attribute_or_option=4",
+              "failure_reasons": {
+                "assertion_error": 2,
+                "missing_attribute_or_option": 4
+              }
+            }
+          },
+          "G2_oracle": {
+            "gate": "G2_oracle",
+            "passed": true,
+            "detail": "reward=1.0 (all_feature_and_regression_passed)",
+            "metrics": {
+              "reward": 1.0,
+              "p2p_exit": 0,
+              "f2p_passed": 6,
+              "f2p_total": 6
+            }
+          },
+          "G4_spec_alignment": {
+            "gate": "G4_spec_alignment",
+            "passed": true,
+            "detail": "All requirements (R1, R2, R3) are mapped to corresponding tests, and assertions follow strictly from the specification requirements (such as attribute presence, register_alias method behavior, resolve_command returning canonical name, CLI invocation, help output integration, and invalid target handling).",
+            "metrics": {
+              "requirements": 3,
+              "tests": 6,
+              "judge_model": "gemini-flash-lite-latest",
+              "prompt_version": "g4-align-v2",
+              "llm_judged": true,
+              "aligned": true,
+              "unmapped": [],
+              "under_specified": [],
+              "judge_independent_of_author": false
+            }
+          },
+          "G6_hygiene": {
+            "gate": "G6_hygiene",
+            "passed": true,
+            "detail": "clean",
+            "metrics": {
+              "issues": 0,
+              "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+            }
+          },
+          "G7_behavioral": {
+            "gate": "G7_behavioral",
+            "passed": true,
+            "detail": "fail_to_pass fails as expected across 2 upstream ref(s)",
+            "metrics": {
+              "checked_refs": [
+                {
+                  "ref": "origin/main",
+                  "sha": "08b803cf32ce",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                },
+                {
+                  "ref": "release:8.5.1",
+                  "sha": "cf19179e8e2f",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                }
+              ],
+              "already_present_on": []
+            }
+          },
+          "G3_mutation": {
+            "gate": "G3_mutation",
+            "passed": false,
+            "detail": "killed=10/15 score=0.6667 (threshold=0.7, excluded_equiv=0, excluded_invalid=0)",
+            "metrics": {
+              "killed": 10,
+              "total": 15,
+              "score": 0.6667,
+              "threshold": 0.7,
+              "excluded_equivalent": 0,
+              "excluded_invalid": 0,
+              "surviving_mutants": [
+                {
+                  "file": "src/click/core.py",
+                  "line": 1725,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 1809,
+                  "operator": "arg_drop"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 1811,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 1810,
+                  "operator": "bool_op_swap"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 1811,
+                  "operator": "arg_drop"
+                }
+              ]
+            }
+          },
+          "G5_flakiness": {
+            "gate": "G5_flakiness",
+            "passed": true,
+            "detail": "3x nop & oracle consistent",
+            "metrics": {
+              "repeats": 3,
+              "nop_consistent": true,
+              "oracle_consistent": true
+            }
+          },
+          "G8b_solvability": {
+            "gate": "G8b_solvability",
+            "passed": true,
+            "detail": "WARNING: unsolvable: solved 0/2 (rate=0.0, avg_lines=0.0)",
+            "metrics": {
+              "pass_rate": 0.0,
+              "passed_count": 0,
+              "k": 2,
+              "flag": "unsolvable",
+              "avg_changed_lines": 0.0,
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "passed": false,
+                  "patch_applied": true,
+                  "changed_lines": 2,
+                  "p2p_exit": 0,
+                  "f2p_exit": 1,
+                  "error": null,
+                  "failing_count": 6
+                },
+                {
+                  "attempt": 2,
+                  "passed": false,
+                  "error": "LLM output failed schema validation after 3 attempts: 1 validation error for ReferenceEditsOutput\nedits\n  List should have at least 1 item after validation, not 0 [type=too_short, input_value=[], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/too_short"
+                }
+              ],
+              "solver_model": "gemini-flash-lite-latest",
+              "author_model": "gemini-flash-lite-latest",
+              "solver_independent_of_author": false,
+              "strict": false,
+              "repository": "https://github.com/pallets/click"
+            }
+          },
+          "G8c_alt_solution": {
+            "gate": "G8c_alt_solution",
+            "passed": true,
+            "detail": "WARNING: alt solution failed (over-specified tests likely) -> test_group_aliases_attribute: AssertionError: assert False",
+            "metrics": {
+              "alt_passed": false,
+              "over_specified_likely": true,
+              "primary_approach": "Modify click.core.Group directly to add alias storage, lookup, registration methods, and update command listing/help formatting inside Group.list_commands and format_commands to append/display aliases inline or as part of the command list.",
+              "alternative_approach": "Store aliases and command metadata in formatting helpers or extend HelpFormatter and group resolution metadata structures through a decoupled alias management mixin/helper module or localized extension inside formatting.py, injecting alias display formatting dynamically into help generation tables while keeping Group delegation clean via a helper lookup decorator/registry.",
+              "failing_tests": [
+                {
+                  "test": "test_group_aliases_attribute",
+                  "reason": "AssertionError: assert False"
+                },
+                {
+                  "test": "test_register_alias_method",
+                  "reason": "AssertionError: assert False"
+                },
+                {
+                  "test": "test_resolve_command_alias",
+                  "reason": "AttributeError: 'Group' object has no attribute 'register_alias'"
+                },
+                {
+                  "test": "test_cli_runner_alias_invokation",
+                  "reason": "AttributeError: 'Group' object has no attribute 'register_alias'"
+                },
+                {
+                  "test": "test_help_output_shows_aliases",
+                  "reason": "AttributeError: 'Group' object has no attribute 'register_alias'"
+                },
+                {
+                  "test": "test_register_alias_invalid_target",
+                  "reason": "AttributeError: 'Group' object has no attribute 'register_alias'"
+                }
+              ],
+              "error": null,
+              "model": "gemini-flash-lite-latest"
+            }
+          }
+        },
+        "instruction_preview": "# Feature Specification: Group Command Alias Resolution Rule\n\n## Overview\nAdd support for command aliases in `click.Group` to allow subcommands to be invoked via alternative names. Aliases must be explicitly registered, resolved transparently during command lookup (`resolve_comma"
+      },
+      {
+        "slug": "table-output-formatter",
+        "title": "Structured Tabular Output Formatting",
+        "bucket": "output_formatting",
+        "summary": "Add a utility for formatting tabular data collections with automatic column width alignment and headers.",
+        "valid": false,
+        "hard_gates_passed": true,
+        "gates": {
+          "G1_nop": {
+            "gate": "G1_nop",
+            "passed": true,
+            "detail": "reward=0.0 (feature_partial_0_of_6)",
+            "metrics": {
+              "reward": 0.0,
+              "p2p_exit": 0,
+              "f2p_passed": 0,
+              "f2p_total": 6,
+              "failure_classification": "missing_attribute_or_option=6",
+              "failure_reasons": {
+                "missing_attribute_or_option": 6
+              }
+            }
+          },
+          "G2_oracle": {
+            "gate": "G2_oracle",
+            "passed": true,
+            "detail": "reward=1.0 (all_feature_and_regression_passed)",
+            "metrics": {
+              "reward": 1.0,
+              "p2p_exit": 0,
+              "f2p_passed": 6,
+              "f2p_total": 6
+            }
+          },
+          "G4_spec_alignment": {
+            "gate": "G4_spec_alignment",
+            "passed": false,
+            "detail": "Requirement R4 specifies supporting alignment options via an 'align' parameter or configuration method, but the test `test_table_formatter_alignment` checks `if hasattr(formatter, \"align\"):` and optionally assigns to it, making the test conditionally skip actual assertion of alignment behavior. Furthermore, requirement R4 is effectively unmapped because if `align` attribute is missing, the test still passes without verifying alignment functionality.",
+            "metrics": {
+              "requirements": 6,
+              "tests": 6,
+              "judge_model": "gemini-flash-lite-latest",
+              "prompt_version": "g4-align-v2",
+              "llm_judged": true,
+              "aligned": false,
+              "unmapped": [
+                "R4"
+              ],
+              "under_specified": [],
+              "judge_independent_of_author": false
+            }
+          },
+          "G6_hygiene": {
+            "gate": "G6_hygiene",
+            "passed": true,
+            "detail": "clean",
+            "metrics": {
+              "issues": 0,
+              "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+            }
+          },
+          "G7_behavioral": {
+            "gate": "G7_behavioral",
+            "passed": true,
+            "detail": "fail_to_pass fails as expected across 2 upstream ref(s)",
+            "metrics": {
+              "checked_refs": [
+                {
+                  "ref": "origin/main",
+                  "sha": "08b803cf32ce",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                },
+                {
+                  "ref": "release:8.5.1",
+                  "sha": "cf19179e8e2f",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                }
+              ],
+              "already_present_on": []
+            }
+          },
+          "G3_mutation": {
+            "gate": "G3_mutation",
+            "passed": true,
+            "detail": "killed=11/15 score=0.7333 (threshold=0.7, excluded_equiv=0, excluded_invalid=0)",
+            "metrics": {
+              "killed": 11,
+              "total": 15,
+              "score": 0.7333,
+              "threshold": 0.7,
+              "excluded_equivalent": 0,
+              "excluded_invalid": 0,
+              "surviving_mutants": [
+                {
+                  "file": "src/click/formatting.py",
+                  "line": 315,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/formatting.py",
+                  "line": 314,
+                  "operator": "arg_drop"
+                },
+                {
+                  "file": "src/click/formatting.py",
+                  "line": 318,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/formatting.py",
+                  "line": 320,
+                  "operator": "stmt_delete"
+                }
+              ]
+            }
+          },
+          "G5_flakiness": {
+            "gate": "G5_flakiness",
+            "passed": true,
+            "detail": "3x nop & oracle consistent",
+            "metrics": {
+              "repeats": 3,
+              "nop_consistent": true,
+              "oracle_consistent": true
+            }
+          },
+          "G8b_solvability": {
+            "gate": "G8b_solvability",
+            "passed": true,
+            "detail": "balanced: solved 2/2 (rate=1.0, avg_lines=203.0)",
+            "metrics": {
+              "pass_rate": 1.0,
+              "passed_count": 2,
+              "k": 2,
+              "flag": "balanced",
+              "avg_changed_lines": 203.0,
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 194,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                },
+                {
+                  "attempt": 2,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 212,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                }
+              ],
+              "solver_model": "gemini-flash-lite-latest",
+              "author_model": "gemini-flash-lite-latest",
+              "solver_independent_of_author": false,
+              "strict": false,
+              "repository": "https://github.com/pallets/click"
+            }
+          },
+          "G8c_alt_solution": {
+            "gate": "G8c_alt_solution",
+            "passed": true,
+            "detail": "alt implementation passed all tests (changed_lines=154)",
+            "metrics": {
+              "alt_passed": true,
+              "over_specified_likely": false,
+              "primary_approach": "Implement TableFormatter using a direct internal list of rows, standard header/row validation, and direct formatting in write() using column widths and alignments.",
+              "alternative_approach": "Implement TableFormatter using an internal state machine that separates header specification, dynamic row collection, tuple padding via iter_rows, alignment mapping via helper functions, and delegates buffer writing through HelpFormatter.",
+              "changed_lines": 154,
+              "failing_tests": [],
+              "model": "gemini-flash-lite-latest"
+            }
+          }
+        },
+        "instruction_preview": "# Feature Specification: Structured Tabular Output Formatting\n\n## Overview\nAdd a `TableFormatter` utility class to `src/click/formatting.py` for formatting collections of tabular data with automatic column width alignment, headers, and column alignment options.\n\n## Target Files\n-"
+      },
+      {
+        "slug": "file-permission-mode-validation",
+        "title": "File Permission Mode Validation",
+        "bucket": "unknown",
+        "summary": "",
+        "valid": false,
+        "hard_gates_passed": true,
+        "gates": {
+          "G1_nop": {
+            "gate": "G1_nop",
+            "passed": true,
+            "detail": "reward=0.0 (feature_partial_0_of_6)",
+            "metrics": {
+              "reward": 0.0,
+              "p2p_exit": 0,
+              "f2p_passed": 0,
+              "f2p_total": 6,
+              "failure_classification": "missing_attribute_or_option=6",
+              "failure_reasons": {
+                "missing_attribute_or_option": 6
+              }
+            }
+          },
+          "G2_oracle": {
+            "gate": "G2_oracle",
+            "passed": true,
+            "detail": "reward=1.0 (all_feature_and_regression_passed)",
+            "metrics": {
+              "reward": 1.0,
+              "p2p_exit": 0,
+              "f2p_passed": 6,
+              "f2p_total": 6
+            }
+          },
+          "G4_spec_alignment": {
+            "gate": "G4_spec_alignment",
+            "passed": false,
+            "detail": "Requirement R2 specifies constructor parameters like `__init__(self, mode: str | None = None)`, but no test exercises passing an argument to the `FileMode` constructor.",
+            "metrics": {
+              "requirements": 6,
+              "tests": 6,
+              "judge_model": "gemini-flash-lite-latest",
+              "prompt_version": "g4-align-v2",
+              "llm_judged": true,
+              "aligned": false,
+              "unmapped": [
+                "R2"
+              ],
+              "under_specified": [],
+              "judge_independent_of_author": false
+            }
+          },
+          "G6_hygiene": {
+            "gate": "G6_hygiene",
+            "passed": true,
+            "detail": "clean",
+            "metrics": {
+              "issues": 0,
+              "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+            }
+          },
+          "G7_behavioral": {
+            "gate": "G7_behavioral",
+            "passed": true,
+            "detail": "fail_to_pass fails as expected across 2 upstream ref(s)",
+            "metrics": {
+              "checked_refs": [
+                {
+                  "ref": "origin/main",
+                  "sha": "08b803cf32ce",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                },
+                {
+                  "ref": "release:8.5.1",
+                  "sha": "cf19179e8e2f",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                }
+              ],
+              "already_present_on": []
+            }
+          },
+          "G3_mutation": {
+            "gate": "G3_mutation",
+            "passed": false,
+            "detail": "killed=5/15 score=0.3333 (threshold=0.7, excluded_equiv=0, excluded_invalid=0)",
+            "metrics": {
+              "killed": 5,
+              "total": 15,
+              "score": 0.3333,
+              "threshold": 0.7,
+              "excluded_equivalent": 0,
+              "excluded_invalid": 0,
+              "surviving_mutants": [
+                {
+                  "file": "src/click/types.py",
+                  "line": 737,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 918,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 929,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 927,
+                  "operator": "bool_negate"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 927,
+                  "operator": "cmp_flip"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 927,
+                  "operator": "cmp_flip"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 927,
+                  "operator": "const_delta"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 927,
+                  "operator": "const_delta"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 928,
+                  "operator": "return_none"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 929,
+                  "operator": "arg_drop"
+                }
+              ]
+            }
+          },
+          "G5_flakiness": {
+            "gate": "G5_flakiness",
+            "passed": true,
+            "detail": "3x nop & oracle consistent",
+            "metrics": {
+              "repeats": 3,
+              "nop_consistent": true,
+              "oracle_consistent": true
+            }
+          },
+          "G8b_solvability": {
+            "gate": "G8b_solvability",
+            "passed": true,
+            "detail": "balanced: solved 2/2 (rate=1.0, avg_lines=68.5)",
+            "metrics": {
+              "pass_rate": 1.0,
+              "passed_count": 2,
+              "k": 2,
+              "flag": "balanced",
+              "avg_changed_lines": 68.5,
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 80,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                },
+                {
+                  "attempt": 2,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 57,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                }
+              ],
+              "solver_model": "gemini-flash-lite-latest",
+              "author_model": "gemini-flash-lite-latest",
+              "solver_independent_of_author": false,
+              "strict": false,
+              "repository": "https://github.com/pallets/click"
+            }
+          },
+          "G8c_alt_solution": {
+            "gate": "G8c_alt_solution",
+            "passed": true,
+            "detail": "alt implementation passed all tests (changed_lines=76)",
+            "metrics": {
+              "alt_passed": true,
+              "over_specified_likely": false,
+              "primary_approach": "Implement `FileMode` class directly inheriting from `ParamType[int]` with standard `__init__`, `convert` method parsing octal strings via `int(value, 8)`, and checking range `0 <= mode <= 0o777` with `self.fail(...)` raising `BadParameter`.",
+              "alternative_approach": "Implement `FileMode` using a helper base/mixin parser or delegate validation via an internal regex/int-base parsing routine with standard metadata dictionary export (`to_info_dict`), ensuring robust error propagation through `self.fail`.",
+              "changed_lines": 76,
+              "failing_tests": [],
+              "model": "gemini-flash-lite-latest"
+            }
+          }
+        },
+        "instruction_preview": "# Feature Specification: File Permission Mode Parameter Validation\n\n## Summary\nImplement an octal file permission mode parameter type (`FileMode`) in `src/click/types.py` for validating and parsing Unix-style permission bits.\n\n## Requirements\n\n1. **Add `FileMode` Class**: Impleme"
+      }
+    ],
+    "rejected": [
+      {
+        "task_slug": "exclusive-option-groups",
+        "bucket": "new_rule",
+        "gate": "G8_variation",
+        "reason": "bucket 'new_rule' already covered"
+      },
+      {
+        "task_slug": "progressbar-termui-integration",
+        "bucket": "feature_interaction",
+        "gate": "G8_variation",
+        "reason": "bucket 'feature_interaction' already covered"
+      },
+      {
+        "task_slug": "json-error-formatting",
+        "bucket": "output_formatting",
+        "gate": "G8_variation",
+        "reason": "bucket 'output_formatting' already covered"
+      },
+      {
+        "task_slug": "semantic-version-validation",
+        "bucket": "validation_semantics",
+        "gate": "G8_variation",
+        "reason": "bucket 'validation_semantics' already covered"
+      }
+    ],
+    "author_failures": [
+      {
+        "task_slug": "markdown-help-formatter",
+        "reason": "Reference patch failed: Search block not found in src/click/formatting.py (starts with: 'def write_text(self, text: str) -> None:')\nActual lines in file:\n\n    def write_text(self, text: str) -> None:\n        \"\"\"Writes re-indented text into the buffer.  This rewraps and\n        preserves paragraphs.\n        \"\"\"\n        indent = \" \" * self.current_indent\n        self.write("
+      },
+      {
+        "task_slug": "semantic-version-validation",
+        "reason": "Reference patch failed: Invalid Python syntax in src/click/types.py: unexpected indent (types.py, line 79)"
+      },
+      {
+        "task_slug": "dependency-conditional-parameter-validation",
+        "reason": "Reference patch failed: Search block not found in src/click/core.py (starts with: 'def __init__(')\nActual lines in file:\n\n    def __init__(\n        self,\n        command: Command,\n        parent: Context | None = None,\n        info_name: str | None = None,\n        obj: t.Any | None = None,"
+      },
+      {
+        "task_slug": "custom-callable-validator-decorator",
+        "reason": "Reference patch failed: Search block not found in src/click/core.py (starts with: 'def process_value(self, ctx: Context, value: t.Any) -> t.Any:')\nActual lines in file:\n\n    def process_value(self, ctx: Context, value: t.Any) -> t.Any:\n        \"\"\"Process the value of this parameter:\n\n        1. Type cast the value using :meth:`type_cast_value`.\n        2. Check if the value is missing (see: :meth:`value_is_missing`), and raise\n           :exc:`MissingParameter` if it is required."
+      }
+    ],
+    "novelty_corpus": {
+      "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+      "upstream_ref": "origin/main",
+      "upstream_sha": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+      "code_paths": [
+        "src"
+      ],
+      "prose_paths": [
+        "docs",
+        "CHANGES.md",
+        "CHANGES.rst",
+        "README.md",
+        "README.rst"
+      ],
+      "base_code_chars": 444072,
+      "base_prose_chars": 311083,
+      "upstream_code_chars": 449654,
+      "upstream_prose_chars": 323678,
+      "upstream_log_chars": 1484
+    },
+    "llm_calls_count": 42
+  },
+  "details": {
+    "context-parameter-source-chaining": {
+      "slug": "context-parameter-source-chaining",
+      "title": "Context Parameter Source Chaining Interaction",
+      "bucket": "feature_interaction",
+      "proposal": {
+        "task_slug": "context-parameter-source-chaining",
+        "title": "Context Parameter Source Chaining Interaction",
+        "bucket": "feature_interaction",
+        "summary": "Enable parameter source tracking to record the delegation chain when options are forwarded or inherited across nested subcommands.",
+        "target_files": [
+          "src/click/core.py"
+        ],
+        "new_symbols": [
+          "core.Context.get_parameter_source_chain"
+        ],
+        "requirements": [
+          "Track parent and child context parameter lookups to form an inheritance chain.",
+          "Provide a method get_parameter_source_chain on Context to inspect where an option value originated across context boundaries.",
+          "Maintain backwards compatibility with standard single-source parameter source lookups."
+        ]
+      },
+      "instruction_md": "# Feature Specification: Context Parameter Source Chaining Interaction\n\n## Overview\nEnable parameter source tracking in Click to record and inspect the delegation chain when options/parameters are forwarded, inherited, or accessed across nested subcommands and parent contexts.\n\n## Requirements\n\n1. **Parameter Source Tracking Across Contexts**\n   - When parameter values or sources are accessed or inherited across nested subcommands and parent contexts (e.g., via `Context.lookup_default`, context forwarding, or parent context parameter access), the context parameter source mechanism must be capable of tracking the delegation chain.\n\n2. **New Public API: `Context.get_parameter_source_chain`**\n   - Add a public method `get_parameter_source_chain(self, name: str) -> list[ParameterSource]` on `src/click.core.Context`.\n   - This method must inspect the context hierarchy (starting from the current context and moving up through parent contexts) to return a list of `ParameterSource` values representing the source chain for the parameter named `name`.\n   - If the parameter is not found or has no source recorded in any applicable context along the chain, return an empty list `[]` or the appropriate unassigned source behavior consistent with Click's existing `ParameterSource` design.\n\n3. **Backwards Compatibility**\n   - Existing methods such as `Context.get_parameter_source` must continue to function normally without breaking changes, returning a single `ParameterSource` for the immediate context or standard lookup scope.\n\n4. **Target Files**\n   - Modify `src/click/core.py` to implement the `get_parameter_source_chain` method on `Context` and update any underlying context parameter source resolution logic necessary to record delegation.",
+      "task_toml": "schema_version = \"1.4\"\nartifacts = []\n\n[task]\nname = \"innodata/context-parameter-source-chaining\"\nversion = \"1.0.0\"\ndescription = \"Enable parameter source tracking to record the delegation chain when options are forwarded or inherited across nested subcommands.\"\nkeywords = [\"python\", \"click\", \"feature\", \"feature_interaction\"]\n\n[[task.authors]]\nname = \"Innodata Task Factory\"\n\n[metadata]\nrepository = \"https://github.com/pallets/click\"\nbase_commit = \"cf19179e8e2fd54c601378cec9e0d21bb12b6fb1\"\nlicense = \"BSD-3-Clause\"\ndifficulty = \"medium\"\ncategory = \"feature_interaction\"\ntags = [\"python\", \"click\", \"feature_interaction\"]\n\n[verifier]\ntimeout_sec = 600.0\nenvironment_mode = \"shared\"\ncollect = []\n\n[verifier.env]\n\n[agent]\ntimeout_sec = 600.0\n\n[environment]\nnetwork_mode = \"public\"\nbuild_timeout_sec = 600.0\nos = \"linux\"\nmcp_servers = []\n\n[environment.env]\n\n[solution.env]\n",
+      "dockerfile": "FROM python:3.13-slim\n\nRUN apt-get update && apt-get install -y --no-install-recommends git bash less \\\n    && rm -rf /var/lib/apt/lists/*\n\nWORKDIR /app\n\n# Shallow single-commit checkout so no future upstream history is present\nRUN git init \\\n    && git remote add origin https://github.com/pallets/click.git \\\n    && git fetch --depth 1 origin cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 \\\n    && git checkout FETCH_HEAD \\\n    && git remote remove origin\n\nRUN pip install --no-cache-dir -e . pytest==9.2.0\n",
+      "solve_sh": "#!/bin/bash\nset -euo pipefail\ncd /app\ngit apply - <<'PATCH'\ndiff --git a/src/click/core.py b/src/click/core.py\nindex e4b6b57..df49d1a 100644\n--- a/src/click/core.py\n+++ b/src/click/core.py\n@@ -954,7 +954,29 @@ class Context:\n             Returns ``None`` if the parameter was not provided from any\n             source.\n         \"\"\"\n-        return self._parameter_source.get(name)\n+        rv = self.get_parameter_source_chain(name)\n+        return rv[0] if rv else None\n+\n+    def get_parameter_source_chain(self, name: str) -> list[ParameterSource]:\n+        \"\"\"Get the source chain of a parameter by inspecting the context\n+        hierarchy, starting from the current context and moving up through\n+        parent contexts.\n+\n+        :param name: The name of the parameter.\n+        :rtype: list[ParameterSource]\n+\n+        .. versionadded:: 8.2\n+        \"\"\"\n+        rv = []\n+        node: Context | None = self\n+\n+        while node is not None:\n+            source = node._parameter_source.get(name)\n+            if source is not None:\n+                rv.append(source)\n+            node = node.parent\n+\n+        return rv\n \n \n class Command:\nPATCH\n",
+      "test_sh": "#!/bin/bash\nset -uo pipefail\n\nmkdir -p /logs/verifier\n\ncd /app\n\n# 1. Run regression suite (pass_to_pass)\npytest -p no:cacheprovider -q /app/tests\nP2P_EXIT=$?\necho \"P2P_EXIT=${P2P_EXIT}\"\n\n# 2. Run new feature tests (fail_to_pass)\npytest -p no:cacheprovider -v --junitxml=/logs/verifier/feature_junit.xml \"/tests/test_feature.py\"\nF2P_EXIT=$?\necho \"F2P_EXIT=${F2P_EXIT}\"\n\n# 3. Compute reward per validation matrix\npython3 - <<'PY' \"${P2P_EXIT}\"\nimport sys\nimport xml.etree.ElementTree as ET\nfrom pathlib import Path\n\np2p_exit = int(sys.argv[1])\njunit_path = Path(\"/logs/verifier/feature_junit.xml\")\nreward_path = Path(\"/logs/verifier/reward.txt\")\n\nif p2p_exit != 0:\n    print(\"REWARD_REASON=regression_failed\")\n    reward_path.write_text(\"0.0\\n\")\n    sys.exit(0)\n\nif not junit_path.exists():\n    print(\"REWARD_REASON=missing_feature_junit\")\n    sys.exit(1)\n\nroot = ET.parse(junit_path).getroot()\nsuite = root.find(\"testsuite\") if root.tag != \"testsuite\" else root\ntotal = int(suite.attrib.get(\"tests\", 0))\nfailures = int(suite.attrib.get(\"failures\", 0))\nerrors = int(suite.attrib.get(\"errors\", 0))\nskipped = int(suite.attrib.get(\"skipped\", 0))\npassed = max(0, total - failures - errors - skipped)\n\nif total == 0:\n    print(\"REWARD_REASON=no_feature_tests\")\n    sys.exit(1)\n\nif failures == 0 and errors == 0 and skipped == 0:\n    reward = 1.0\n    reason = \"all_feature_and_regression_passed\"\nelse:\n    reward = round(passed / total, 4)\n    reason = f\"feature_partial_{passed}_of_{total}\"\n\nprint(f\"F2P_PASSED={passed} F2P_TOTAL={total} REWARD={reward} REWARD_REASON={reason}\")\nreward_path.write_text(f\"{reward}\\n\")\nPY\n",
+      "test_feature_py": "import click\nfrom click.testing import CliRunner\n\n\ndef test_get_parameter_source_chain_method_exists():\n    cmd = click.Command('cli')\n    ctx = click.Context(cmd)\n    assert hasattr(ctx, 'get_parameter_source_chain')\n    assert callable(ctx.get_parameter_source_chain)\n\n\ndef test_get_parameter_source_chain_empty():\n    cmd = click.Command('cli')\n    ctx = click.Context(cmd)\n    chain = ctx.get_parameter_source_chain('nonexistent')\n    assert isinstance(chain, list)\n    assert chain == []\n\n\ndef test_get_parameter_source_chain_single_context_commandline():\n    @click.command()\n    @click.option('--foo', default='bar')\n    def cli(foo):\n        ctx = click.get_current_context()\n        chain = ctx.get_parameter_source_chain('foo')\n        assert len(chain) == 1\n        assert chain[0] == click.core.ParameterSource.COMMANDLINE\n\n    result = CliRunner().invoke(cli, ['--foo', 'val'])\n    assert result.exit_code == 0\n\n\ndef test_get_parameter_source_chain_nested_contexts():\n    parent_source_found = []\n\n    @click.group()\n    @click.option('--debug', is_flag=True)\n    @click.pass_context\n    def cli(ctx, debug):\n        pass\n\n    @cli.command()\n    @click.pass_context\n    def sub(ctx):\n        chain = ctx.get_parameter_source_chain('debug')\n        parent_source_found.append(chain)\n\n    result = CliRunner().invoke(cli, ['--debug', 'sub'])\n    assert result.exit_code == 0\n    assert len(parent_source_found) == 1\n    # Expect chain to trace from sub context up to parent context where --debug was supplied\n    assert len(parent_source_found[0]) >= 1\n    assert click.core.ParameterSource.COMMANDLINE in parent_source_found[0]\n\n\ndef test_get_parameter_source_chain_delegation_default():\n    @click.group()\n    @click.option('--mode', default='fast')\n    @click.pass_context\n    def cli(ctx, mode):\n        pass\n\n    collected_chain = []\n\n    @cli.command()\n    @click.pass_context\n    def sub(ctx):\n        collected_chain.extend(ctx.get_parameter_source_chain('mode'))\n\n    result = CliRunner().invoke(cli, ['sub'])\n    assert result.exit_code == 0\n    assert len(collected_chain) > 0\n    assert click.core.ParameterSource.DEFAULT in collected_chain\n\n\ndef test_get_parameter_source_chain_non_existent_param_in_hierarchy():\n    @click.group()\n    @click.pass_context\n    def cli(ctx):\n        pass\n\n    @cli.command()\n    @click.pass_context\n    def sub(ctx):\n        chain = ctx.get_parameter_source_chain('missing_param')\n        assert chain == []\n\n    result = CliRunner().invoke(cli, ['sub'])\n    assert result.exit_code == 0\n",
+      "fail_to_pass": [
+        "test_feature.py::test_get_parameter_source_chain_method_exists",
+        "test_feature.py::test_get_parameter_source_chain_empty",
+        "test_feature.py::test_get_parameter_source_chain_single_context_commandline",
+        "test_feature.py::test_get_parameter_source_chain_nested_contexts",
+        "test_feature.py::test_get_parameter_source_chain_delegation_default",
+        "test_feature.py::test_get_parameter_source_chain_non_existent_param_in_hierarchy"
+      ],
+      "pass_to_pass_count": 2434,
+      "evidence": {
+        "task_name": "context-parameter-source-chaining",
+        "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+        "valid": false,
+        "gates": [
+          {
+            "gate": "G1_nop",
+            "passed": true,
+            "detail": "reward=0.0 (feature_partial_0_of_6)",
+            "metrics": {
+              "reward": 0.0,
+              "p2p_exit": 0,
+              "f2p_passed": 0,
+              "f2p_total": 6,
+              "failure_classification": "assertion_error=5, missing_attribute_or_option=1",
+              "failure_reasons": {
+                "assertion_error": 5,
+                "missing_attribute_or_option": 1
+              }
+            }
+          },
+          {
+            "gate": "G2_oracle",
+            "passed": true,
+            "detail": "reward=1.0 (all_feature_and_regression_passed)",
+            "metrics": {
+              "reward": 1.0,
+              "p2p_exit": 0,
+              "f2p_passed": 6,
+              "f2p_total": 6
+            }
+          },
+          {
+            "gate": "G4_spec_alignment",
+            "passed": true,
+            "detail": "All requirements are covered by tests and all assertions follow logically from the specification.",
+            "metrics": {
+              "requirements": 4,
+              "tests": 6,
+              "judge_model": "gemini-flash-lite-latest",
+              "prompt_version": "g4-align-v2",
+              "llm_judged": true,
+              "aligned": true,
+              "unmapped": [],
+              "under_specified": [],
+              "judge_independent_of_author": false
+            }
+          },
+          {
+            "gate": "G6_hygiene",
+            "passed": true,
+            "detail": "clean",
+            "metrics": {
+              "issues": 0,
+              "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+            }
+          },
+          {
+            "gate": "G7_behavioral",
+            "passed": true,
+            "detail": "fail_to_pass fails as expected across 2 upstream ref(s)",
+            "metrics": {
+              "checked_refs": [
+                {
+                  "ref": "origin/main",
+                  "sha": "08b803cf32ce",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                },
+                {
+                  "ref": "release:8.5.1",
+                  "sha": "cf19179e8e2f",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                }
+              ],
+              "already_present_on": []
+            }
+          },
+          {
+            "gate": "G3_mutation",
+            "passed": false,
+            "detail": "killed=9/15 score=0.6 (threshold=0.7, excluded_equiv=0, excluded_invalid=0)",
+            "metrics": {
+              "killed": 9,
+              "total": 15,
+              "score": 0.6,
+              "threshold": 0.7,
+              "excluded_equivalent": 0,
+              "excluded_invalid": 0,
+              "surviving_mutants": [
+                {
+                  "file": "src/click/core.py",
+                  "line": 741,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 746,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 752,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 748,
+                  "operator": "cmp_flip"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 763,
+                  "operator": "return_none"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 958,
+                  "operator": "return_none"
+                }
+              ]
+            }
+          },
+          {
+            "gate": "G5_flakiness",
+            "passed": true,
+            "detail": "3x nop & oracle consistent",
+            "metrics": {
+              "repeats": 3,
+              "nop_consistent": true,
+              "oracle_consistent": true
+            }
+          },
+          {
+            "gate": "G8b_solvability",
+            "passed": true,
+            "detail": "balanced: solved 2/2 (rate=1.0, avg_lines=51.0)",
+            "metrics": {
+              "pass_rate": 1.0,
+              "passed_count": 2,
+              "k": 2,
+              "flag": "balanced",
+              "avg_changed_lines": 51.0,
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 48,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                },
+                {
+                  "attempt": 2,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 54,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                }
+              ],
+              "solver_model": "gemini-flash-lite-latest",
+              "author_model": "gemini-flash-lite-latest",
+              "solver_independent_of_author": false,
+              "strict": false,
+              "repository": "https://github.com/pallets/click"
+            }
+          },
+          {
+            "gate": "G8c_alt_solution",
+            "passed": true,
+            "detail": "WARNING: alt solution failed (over-specified tests likely) -> patch_or_suite: search block not found cleanly (matches=0)",
+            "metrics": {
+              "alt_passed": false,
+              "over_specified_likely": false,
+              "primary_approach": "Directly update `get_parameter_source` and add `get_parameter_source_chain` by recursively or iteratively traversing `self.parent` context links to collect recorded `ParameterSource` values for a given parameter name.",
+              "alternative_approach": "Implement parameter source chain tracking by storing a reference back or aggregating source resolution using a dedicated helper method on Context that traces the active context stack, checking each context's `_parameter_source` dictionary and bubbling up through parent contexts to build the exact list representing the delegation chain.",
+              "failing_tests": [],
+              "error": "search block not found cleanly (matches=0)",
+              "model": "gemini-flash-lite-latest"
+            }
+          }
+        ],
+        "created_at": "2026-12-06T06:30:04.819776+00:00"
+      }
+    },
+    "default-map-file-loader": {
+      "slug": "default-map-file-loader",
+      "title": "Configuration File Default Map Loader",
+      "bucket": "config_defaults",
+      "proposal": {
+        "task_slug": "default-map-file-loader",
+        "title": "Configuration File Default Map Loader",
+        "bucket": "config_defaults",
+        "summary": "Enable automatic loading of default parameter maps from external configuration files (INI or JSON) into command contexts.",
+        "target_files": [
+          "src/click/core.py",
+          "src/click/_utils.py"
+        ],
+        "new_symbols": [
+          "core.Context.load_default_map_from_file"
+        ],
+        "requirements": [
+          "Add a method to Context to load configuration dictionaries from standard file paths.",
+          "Merge file-based defaults seamlessly with existing command default_map settings.",
+          "Gracefully handle missing configuration files without crashing unless explicitly required."
+        ]
+      },
+      "instruction_md": "# Feature Specification: Configuration File Default Map Loader\n\n## Overview\nEnable automatic loading of default parameter maps from external configuration files (INI or JSON format) into command contexts in Click.\n\n## Target Files\n- `src/click/core.py`\n- `src/click/_utils.py`\n\n## Requirements\n\n1. **Add `load_default_map_from_file` method to `Context`**\n   - Public API signature: `def load_default_map_from_file(self, filepath: str | os.PathLike[str], format: str | None = None, required: bool = False) -> None:`\n   - If `format` is `None`, auto-detect the format based on the file extension (`.json` for JSON, `.ini` or `.cfg` for INI). If the extension is unknown and `format` is not provided, raise a `ValueError`.\n   - If `required` is `True` and the file does not exist or cannot be read, raise a `FileNotFoundError` or appropriate OS/parsing exception.\n   - If `required` is `False` and the file does not exist, silently ignore and return without modifying the context's `default_map`.\n\n2. **File Format Parsing**\n   - **JSON**: Parse the file using Python's built-in `json` module. The top-level structure must be a dictionary/object mapping parameter names to default values.\n   - **INI**: Parse the file using Python's built-in `configparser` module. Support a section named after the command (`self.info_name`), or a generic section named `DEFAULT` or `click`. If multiple sections exist, merge them appropriately with command-specific sections taking precedence over generic sections.\n\n3. **Merge with Existing `default_map`**\n   - Loaded configuration values must be merged into `self.default_map`. If `self.default_map` is initially `None`, initialize it as a mutable mapping (`dict`) containing the loaded values.\n   - Existing keys explicitly present in `self.default_map` prior to loading take precedence over values loaded from the configuration file.\n\n4. **Error Handling**\n   - Malformed JSON or INI files must raise a `click.UsageError` or format-specific parsing error explaining the failure to parse the configuration file.\n",
+      "task_toml": "schema_version = \"1.4\"\nartifacts = []\n\n[task]\nname = \"innodata/default-map-file-loader\"\nversion = \"1.0.0\"\ndescription = \"Enable automatic loading of default parameter maps from external configuration files (INI or JSON) into command contexts.\"\nkeywords = [\"python\", \"click\", \"feature\", \"config_defaults\"]\n\n[[task.authors]]\nname = \"Innodata Task Factory\"\n\n[metadata]\nrepository = \"https://github.com/pallets/click\"\nbase_commit = \"cf19179e8e2fd54c601378cec9e0d21bb12b6fb1\"\nlicense = \"BSD-3-Clause\"\ndifficulty = \"hard\"\ncategory = \"config_defaults\"\ntags = [\"python\", \"click\", \"config_defaults\"]\n\n[verifier]\ntimeout_sec = 600.0\nenvironment_mode = \"shared\"\ncollect = []\n\n[verifier.env]\n\n[agent]\ntimeout_sec = 600.0\n\n[environment]\nnetwork_mode = \"public\"\nbuild_timeout_sec = 600.0\nos = \"linux\"\nmcp_servers = []\n\n[environment.env]\n\n[solution.env]\n",
+      "dockerfile": "FROM python:3.13-slim\n\nRUN apt-get update && apt-get install -y --no-install-recommends git bash less \\\n    && rm -rf /var/lib/apt/lists/*\n\nWORKDIR /app\n\n# Shallow single-commit checkout so no future upstream history is present\nRUN git init \\\n    && git remote add origin https://github.com/pallets/click.git \\\n    && git fetch --depth 1 origin cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 \\\n    && git checkout FETCH_HEAD \\\n    && git remote remove origin\n\nRUN pip install --no-cache-dir -e . pytest==9.2.0\n",
+      "solve_sh": "#!/bin/bash\nset -euo pipefail\ncd /app\ngit apply - <<'PATCH'\ndiff --git a/src/click/core.py b/src/click/core.py\nindex e4b6b57..0e22fe1 100644\n--- a/src/click/core.py\n+++ b/src/click/core.py\n@@ -938,6 +938,92 @@ class Context:\n         \"\"\"\n         self._parameter_source[name] = source\n \n+    def load_default_map_from_file(\n+        self,\n+        filepath: str | os.PathLike[str],\n+        format: str | None = None,\n+        required: bool = False,\n+    ) -> None:\n+        \"\"\"Loads default values from a JSON or INI configuration file\n+        into :attr:`default_map`.\n+\n+        :param filepath: Path to the configuration file.\n+        :param format: Format of the file (``'json'`` or ``'ini'``). If\n+                       not specified, it's guessed from the extension.\n+        :param required: If True, raise an error if the file is missing\n+                         or cannot be read.\n+\n+        .. versionadded:: 8.2\n+        \"\"\"\n+        import pathlib\n+        path = pathlib.Path(filepath)\n+\n+        if format is None:\n+            ext = path.suffix.lower()\n+            if ext == \".json\":\n+                format = \"json\"\n+            elif ext in (\".ini\", \".cfg\"):\n+                format = \"ini\"\n+            else:\n+                raise ValueError(\n+                    f\"Could not determine configuration file format for {path!r}.\"\n+                )\n+\n+        try:\n+            content = path.read_text(encoding=\"utf-8\")\n+        except OSError:\n+            if required:\n+                raise\n+            return\n+\n+        loaded_map: dict[str, t.Any] = {}\n+\n+        if format == \"json\":\n+            import json\n+            try:\n+                data = json.loads(content)\n+            except Exception as e:\n+                raise UsageError(\n+                    f\"Failed to parse JSON configuration file {path!r}: {e}\", self\n+                ) from e\n+            if not isinstance(data, dict):\n+                raise UsageError(\n+                    f\"JSON configuration file {path!r} must contain a top-level object/dictionary.\",\n+                    self,\n+                )\n+            loaded_map = data\n+        elif format == \"ini\":\n+            import configparser\n+            parser = configparser.ConfigParser()\n+            try:\n+                parser.read_string(content, source=str(path))\n+            except Exception as e:\n+                raise UsageError(\n+                    f\"Failed to parse INI configuration file {path!r}: {e}\", self\n+                ) from e\n+\n+            sections = parser.sections()\n+            generic_data: dict[str, t.Any] = {}\n+            if \"DEFAULT\" in parser:\n+                generic_data.update(parser[\"DEFAULT\"])\n+            if \"click\" in parser:\n+                generic_data.update(parser[\"click\"])\n+\n+            specific_data: dict[str, t.Any] = {}\n+            if self.info_name and self.info_name in parser:\n+                specific_data.update(parser[self.info_name])\n+\n+            merged_ini = {**generic_data, **specific_data}\n+            loaded_map = merged_ini\n+\n+        if self.default_map is None:\n+            self.default_map = loaded_map\n+        else:\n+            # Existing keys explicitly present in self.default_map take precedence\n+            for k, v in loaded_map.items():\n+                if k not in self.default_map:\n+                    self.default_map[k] = v\n+\n     def get_parameter_source(self, name: str) -> ParameterSource | None:\n         \"\"\"Get the source of a parameter. This indicates the location\n         from which the value of the parameter was obtained.\nPATCH\n",
+      "test_sh": "#!/bin/bash\nset -uo pipefail\n\nmkdir -p /logs/verifier\n\ncd /app\n\n# 1. Run regression suite (pass_to_pass)\npytest -p no:cacheprovider -q /app/tests\nP2P_EXIT=$?\necho \"P2P_EXIT=${P2P_EXIT}\"\n\n# 2. Run new feature tests (fail_to_pass)\npytest -p no:cacheprovider -v --junitxml=/logs/verifier/feature_junit.xml \"/tests/test_feature.py\"\nF2P_EXIT=$?\necho \"F2P_EXIT=${F2P_EXIT}\"\n\n# 3. Compute reward per validation matrix\npython3 - <<'PY' \"${P2P_EXIT}\"\nimport sys\nimport xml.etree.ElementTree as ET\nfrom pathlib import Path\n\np2p_exit = int(sys.argv[1])\njunit_path = Path(\"/logs/verifier/feature_junit.xml\")\nreward_path = Path(\"/logs/verifier/reward.txt\")\n\nif p2p_exit != 0:\n    print(\"REWARD_REASON=regression_failed\")\n    reward_path.write_text(\"0.0\\n\")\n    sys.exit(0)\n\nif not junit_path.exists():\n    print(\"REWARD_REASON=missing_feature_junit\")\n    sys.exit(1)\n\nroot = ET.parse(junit_path).getroot()\nsuite = root.find(\"testsuite\") if root.tag != \"testsuite\" else root\ntotal = int(suite.attrib.get(\"tests\", 0))\nfailures = int(suite.attrib.get(\"failures\", 0))\nerrors = int(suite.attrib.get(\"errors\", 0))\nskipped = int(suite.attrib.get(\"skipped\", 0))\npassed = max(0, total - failures - errors - skipped)\n\nif total == 0:\n    print(\"REWARD_REASON=no_feature_tests\")\n    sys.exit(1)\n\nif failures == 0 and errors == 0 and skipped == 0:\n    reward = 1.0\n    reason = \"all_feature_and_regression_passed\"\nelse:\n    reward = round(passed / total, 4)\n    reason = f\"feature_partial_{passed}_of_{total}\"\n\nprint(f\"F2P_PASSED={passed} F2P_TOTAL={total} REWARD={reward} REWARD_REASON={reason}\")\nreward_path.write_text(f\"{reward}\\n\")\nPY\n",
+      "test_feature_py": "import click\nimport os\n\ndef test_load_default_map_json_file(tmp_path):\n    from click.core import Context\n    p = tmp_path / \"config.json\"\n    p.write_text('{\"foo\": \"bar\"}')\n    cmd = click.Command('test')\n    ctx = Context(cmd, info_name='test')\n    ctx.load_default_map_from_file(p)\n    assert ctx.default_map.get('foo') == 'bar'\n\ndef test_load_default_map_ini_file(tmp_path):\n    from click.core import Context\n    p = tmp_path / \"config.ini\"\n    p.write_text('[test]\\nfoo = ini_val')\n    cmd = click.Command('test')\n    ctx = Context(cmd, info_name='test')\n    ctx.load_default_map_from_file(p)\n    assert ctx.default_map.get('foo') == 'ini_val'\n\ndef test_load_default_map_required_missing(tmp_path):\n    from click.core import Context\n    p = tmp_path / \"nonexistent.json\"\n    cmd = click.Command('test')\n    ctx = Context(cmd, info_name='test')\n    try:\n        ctx.load_default_map_from_file(p, required=True)\n    except (FileNotFoundError, OSError):\n        return\n    raise AssertionError(\"Expected FileNotFoundError or OSError\")\n\ndef test_load_default_map_optional_missing(tmp_path):\n    from click.core import Context\n    p = tmp_path / \"nonexistent.json\"\n    cmd = click.Command('test')\n    ctx = Context(cmd, info_name='test')\n    ctx.load_default_map_from_file(p, required=False)\n    assert ctx.default_map is None\n\ndef test_load_default_map_unknown_format(tmp_path):\n    from click.core import Context\n    p = tmp_path / \"config.unknown\"\n    p.write_text('some content')\n    cmd = click.Command('test')\n    ctx = Context(cmd, info_name='test')\n    try:\n        ctx.load_default_map_from_file(p)\n    except ValueError:\n        return\n    raise AssertionError(\"Expected ValueError for unknown format\")\n\ndef test_load_default_map_malformed_json(tmp_path):\n    from click.core import Context\n    p = tmp_path / \"config.json\"\n    p.write_text('{malformed json}')\n    cmd = click.Command('test')\n    ctx = Context(cmd, info_name='test')\n    try:\n        ctx.load_default_map_from_file(p)\n    except (click.UsageError, ValueError):\n        return\n    raise AssertionError(\"Expected UsageError or parsing error for malformed JSON\")\n",
+      "fail_to_pass": [
+        "test_feature.py::test_load_default_map_json_file",
+        "test_feature.py::test_load_default_map_ini_file",
+        "test_feature.py::test_load_default_map_required_missing",
+        "test_feature.py::test_load_default_map_optional_missing",
+        "test_feature.py::test_load_default_map_unknown_format",
+        "test_feature.py::test_load_default_map_malformed_json"
+      ],
+      "pass_to_pass_count": 2434,
+      "evidence": {
+        "task_name": "default-map-file-loader",
+        "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+        "valid": false,
+        "gates": [
+          {
+            "gate": "G1_nop",
+            "passed": true,
+            "detail": "reward=0.0 (feature_partial_0_of_6)",
+            "metrics": {
+              "reward": 0.0,
+              "p2p_exit": 0,
+              "f2p_passed": 0,
+              "f2p_total": 6,
+              "failure_classification": "missing_attribute_or_option=6",
+              "failure_reasons": {
+                "missing_attribute_or_option": 6
+              }
+            }
+          },
+          {
+            "gate": "G2_oracle",
+            "passed": true,
+            "detail": "reward=1.0 (all_feature_and_regression_passed)",
+            "metrics": {
+              "reward": 1.0,
+              "p2p_exit": 0,
+              "f2p_passed": 6,
+              "f2p_total": 6
+            }
+          },
+          {
+            "gate": "G4_spec_alignment",
+            "passed": false,
+            "detail": "The test suite fails to cover several sub-requirements specified in the requirements: INI section merging and generic sections (DEFAULT/click) from R2, and precedence of existing default_map keys over loaded values from R3.",
+            "metrics": {
+              "requirements": 4,
+              "tests": 6,
+              "judge_model": "gemini-flash-lite-latest",
+              "prompt_version": "g4-align-v2",
+              "llm_judged": true,
+              "aligned": false,
+              "unmapped": [
+                "R2 (INI generic sections 'DEFAULT' or 'click', precedence/merging)",
+                "R3 (Existing keys explicitly present in self.default_map take precedence)"
+              ],
+              "under_specified": [],
+              "judge_independent_of_author": false
+            }
+          },
+          {
+            "gate": "G6_hygiene",
+            "passed": true,
+            "detail": "clean",
+            "metrics": {
+              "issues": 0,
+              "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+            }
+          },
+          {
+            "gate": "G7_behavioral",
+            "passed": true,
+            "detail": "fail_to_pass fails as expected across 2 upstream ref(s)",
+            "metrics": {
+              "checked_refs": [
+                {
+                  "ref": "origin/main",
+                  "sha": "08b803cf32ce",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                },
+                {
+                  "ref": "release:8.5.1",
+                  "sha": "cf19179e8e2f",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                }
+              ],
+              "already_present_on": []
+            }
+          },
+          {
+            "gate": "G3_mutation",
+            "passed": true,
+            "detail": "killed=12/15 score=0.8 (threshold=0.7, excluded_equiv=0, excluded_invalid=0)",
+            "metrics": {
+              "killed": 12,
+              "total": 15,
+              "score": 0.8,
+              "threshold": 0.7,
+              "excluded_equivalent": 0,
+              "excluded_invalid": 0,
+              "surviving_mutants": [
+                {
+                  "file": "src/click/core.py",
+                  "line": 979,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 945,
+                  "operator": "bool_negate"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 968,
+                  "operator": "arg_drop"
+                }
+              ]
+            }
+          },
+          {
+            "gate": "G5_flakiness",
+            "passed": true,
+            "detail": "3x nop & oracle consistent",
+            "metrics": {
+              "repeats": 3,
+              "nop_consistent": true,
+              "oracle_consistent": true
+            }
+          },
+          {
+            "gate": "G8b_solvability",
+            "passed": true,
+            "detail": "balanced: solved 1/2 (rate=0.5, avg_lines=171.0)",
+            "metrics": {
+              "pass_rate": 0.5,
+              "passed_count": 1,
+              "k": 2,
+              "flag": "balanced",
+              "avg_changed_lines": 171.0,
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 171,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                },
+                {
+                  "attempt": 2,
+                  "passed": false,
+                  "patch_applied": true,
+                  "changed_lines": 175,
+                  "p2p_exit": 1,
+                  "f2p_exit": 1,
+                  "error": null,
+                  "failing_count": 2
+                }
+              ],
+              "solver_model": "gemini-flash-lite-latest",
+              "author_model": "gemini-flash-lite-latest",
+              "solver_independent_of_author": false,
+              "strict": false,
+              "repository": "https://github.com/pallets/click"
+            }
+          },
+          {
+            "gate": "G8c_alt_solution",
+            "passed": true,
+            "detail": "WARNING: alt solution failed (over-specified tests likely) -> patch_or_suite: search block not found cleanly (matches=0)",
+            "metrics": {
+              "alt_passed": false,
+              "over_specified_likely": false,
+              "primary_approach": "Directly implement format detection, parsing (json and configparser), file checking, and default_map merging within a single monolithic load_default_map_from_file method on Context in src/click/core.py, using built-in json and configparser modules.",
+              "alternative_approach": "Decouple file configuration loading by placing helper parsing and format detection functions in src/click/_utils.py (e.g. parse_config_file), allowing Context.load_default_map_from_file in src/click/core.py to delegate the I/O and parsing logic while handling context-specific merging and required/optional file existence handling.",
+              "failing_tests": [],
+              "error": "search block not found cleanly (matches=0)",
+              "model": "gemini-flash-lite-latest"
+            }
+          }
+        ],
+        "created_at": "2026-12-06T06:44:09.135393+00:00"
+      }
+    },
+    "command-alias-resolution": {
+      "slug": "command-alias-resolution",
+      "title": "Group Command Alias Resolution Rule",
+      "bucket": "new_rule",
+      "proposal": {
+        "task_slug": "command-alias-resolution",
+        "title": "Group Command Alias Resolution Rule",
+        "bucket": "new_rule",
+        "summary": "Allow command groups to register and resolve command aliases seamlessly during dispatch.",
+        "target_files": [
+          "src/click/core.py"
+        ],
+        "new_symbols": [
+          "core.Group.aliases",
+          "core.Group.register_alias"
+        ],
+        "requirements": [
+          "Provide a mechanism to register alternative names (aliases) for group subcommands.",
+          "Resolve aliases during resolve_command execution so help and invocation work correctly.",
+          "Include alias hints in generated group help output when configured."
+        ]
+      },
+      "instruction_md": "# Feature Specification: Group Command Alias Resolution Rule\n\n## Overview\nAdd support for command aliases in `click.Group` to allow subcommands to be invoked via alternative names. Aliases must be explicitly registered, resolved transparently during command lookup (`resolve_command`), and displayed appropriately in group help output.\n\n## Requirements\n\n1. **New Public API Symbols on `Group`**:\n   - `Group.aliases`: A mapping or collection structure tracking registered aliases and their corresponding target command names.\n   - `Group.register_alias(self, alias: str, name: str) -> None`: Registers an `alias` for an existing subcommand named `name`. If `name` does not exist in the group's commands, or if `alias` conflicts with an existing command/alias, appropriate error handling should be applied.\n\n2. **Alias Resolution in `resolve_command`**:\n   - Update `Group.resolve_command(self, ctx: Context, args: list[str]) -> tuple[str | None, Command | None, list[str]]` so that when an inputted command name matches a registered alias, it resolves to the target command and its canonical name.\n\n3. **Help Output Integration**:\n   - Update group help formatting to display aliases next to their respective commands when help text is generated, allowing users to see available aliases for subcommands.",
+      "task_toml": "schema_version = \"1.4\"\nartifacts = []\n\n[task]\nname = \"innodata/command-alias-resolution\"\nversion = \"1.0.0\"\ndescription = \"Allow command groups to register and resolve command aliases seamlessly during dispatch.\"\nkeywords = [\"python\", \"click\", \"feature\", \"new_rule\"]\n\n[[task.authors]]\nname = \"Innodata Task Factory\"\n\n[metadata]\nrepository = \"https://github.com/pallets/click\"\nbase_commit = \"cf19179e8e2fd54c601378cec9e0d21bb12b6fb1\"\nlicense = \"BSD-3-Clause\"\ndifficulty = \"medium\"\ncategory = \"new_rule\"\ntags = [\"python\", \"click\", \"new_rule\"]\n\n[verifier]\ntimeout_sec = 600.0\nenvironment_mode = \"shared\"\ncollect = []\n\n[verifier.env]\n\n[agent]\ntimeout_sec = 600.0\n\n[environment]\nnetwork_mode = \"public\"\nbuild_timeout_sec = 600.0\nos = \"linux\"\nmcp_servers = []\n\n[environment.env]\n\n[solution.env]\n",
+      "dockerfile": "FROM python:3.13-slim\n\nRUN apt-get update && apt-get install -y --no-install-recommends git bash less \\\n    && rm -rf /var/lib/apt/lists/*\n\nWORKDIR /app\n\n# Shallow single-commit checkout so no future upstream history is present\nRUN git init \\\n    && git remote add origin https://github.com/pallets/click.git \\\n    && git fetch --depth 1 origin cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 \\\n    && git checkout FETCH_HEAD \\\n    && git remote remove origin\n\nRUN pip install --no-cache-dir -e . pytest==9.2.0\n",
+      "solve_sh": "#!/bin/bash\nset -euo pipefail\ncd /app\ngit apply - <<'PATCH'\ndiff --git a/src/click/core.py b/src/click/core.py\nindex e4b6b57..7cab8db 100644\n--- a/src/click/core.py\n+++ b/src/click/core.py\n@@ -1722,6 +1722,7 @@ class Group(Command):\n     # Literal[type] isn't valid, so use Type[type]\n \n     commands: cabc.MutableMapping[str, Command]\n+    aliases: dict[str, str]\n     invoke_without_command: bool\n     subcommand_metavar: str\n     chain: bool\n@@ -1749,6 +1750,8 @@ class Group(Command):\n \n         #: The registered subcommands by their exported names.\n         self.commands = commands\n+        #: Registered command aliases mapping alias to command name.\n+        self.aliases = {}\n \n         if no_args_is_help is None:\n             no_args_is_help = not invoke_without_command\n@@ -1800,6 +1803,14 @@ class Group(Command):\n         info_dict.update(commands=commands, chain=self.chain)\n         return info_dict\n \n+    def register_alias(self, alias: str, name: str) -> None:\n+        \"\"\"Registers an alias for an existing subcommand.\"\"\"\n+        if name not in self.commands:\n+            raise ValueError(f\"Command {name!r} does not exist.\")\n+        if alias in self.commands or alias in self.aliases:\n+            raise ValueError(f\"Alias {alias!r} conflicts with an existing command or alias.\")\n+        self.aliases[alias] = name\n+\n     def add_command(self, cmd: Command, name: str | None = None) -> None:\n         \"\"\"Registers another :class:`Command` with this group.  If the name\n         is not provided, the name of the command is used.\n@@ -1960,7 +1971,13 @@ class Group(Command):\n         \"\"\"Given a context and a command name, this returns a :class:`Command`\n         object if it exists or returns ``None``.\n         \"\"\"\n-        return self.commands.get(cmd_name)\n+        rv = self.commands.get(cmd_name)\n+        if rv is not None:\n+            return rv\n+        target = self.aliases.get(cmd_name)\n+        if target is not None:\n+            return self.commands.get(target)\n+        return None\n \n     def list_commands(self, ctx: Context) -> list[str]:\n         \"\"\"Returns a list of subcommand names in the order they should appear.\"\"\"\n@@ -1980,6 +1997,10 @@ class Group(Command):\n         after the options.\n         \"\"\"\n         commands = []\n+        rev_aliases: dict[str, list[str]] = {}\n+        for alias, target in self.aliases.items():\n+            rev_aliases.setdefault(target, []).append(alias)\n+\n         for subcommand in self.list_commands(ctx):\n             cmd = self.get_command(ctx, subcommand)\n             # What is this, the tool lied about a command.  Ignore it\n@@ -1988,7 +2009,12 @@ class Group(Command):\n             if cmd.hidden:\n                 continue\n \n-            commands.append((subcommand, cmd))\n+            sub_name = subcommand\n+            if subcommand in rev_aliases:\n+                alias_list = \", \".join(sorted(rev_aliases[subcommand]))\n+                sub_name = f\"{subcommand} ({alias_list})\"\n+\n+            commands.append((sub_name, cmd))\n \n         # allow for 3 times the default spacing\n         if len(commands):\n@@ -2092,6 +2118,8 @@ class Group(Command):\n \n         # Get the command\n         cmd = self.get_command(ctx, cmd_name)\n+        if cmd is not None and cmd_name in self.aliases:\n+            cmd_name = self.aliases[cmd_name]\n \n         # If we can't find the command but there is a normalization\n         # function available, we try with that one.\nPATCH\n",
+      "test_sh": "#!/bin/bash\nset -uo pipefail\n\nmkdir -p /logs/verifier\n\ncd /app\n\n# 1. Run regression suite (pass_to_pass)\npytest -p no:cacheprovider -q /app/tests\nP2P_EXIT=$?\necho \"P2P_EXIT=${P2P_EXIT}\"\n\n# 2. Run new feature tests (fail_to_pass)\npytest -p no:cacheprovider -v --junitxml=/logs/verifier/feature_junit.xml \"/tests/test_feature.py\"\nF2P_EXIT=$?\necho \"F2P_EXIT=${F2P_EXIT}\"\n\n# 3. Compute reward per validation matrix\npython3 - <<'PY' \"${P2P_EXIT}\"\nimport sys\nimport xml.etree.ElementTree as ET\nfrom pathlib import Path\n\np2p_exit = int(sys.argv[1])\njunit_path = Path(\"/logs/verifier/feature_junit.xml\")\nreward_path = Path(\"/logs/verifier/reward.txt\")\n\nif p2p_exit != 0:\n    print(\"REWARD_REASON=regression_failed\")\n    reward_path.write_text(\"0.0\\n\")\n    sys.exit(0)\n\nif not junit_path.exists():\n    print(\"REWARD_REASON=missing_feature_junit\")\n    sys.exit(1)\n\nroot = ET.parse(junit_path).getroot()\nsuite = root.find(\"testsuite\") if root.tag != \"testsuite\" else root\ntotal = int(suite.attrib.get(\"tests\", 0))\nfailures = int(suite.attrib.get(\"failures\", 0))\nerrors = int(suite.attrib.get(\"errors\", 0))\nskipped = int(suite.attrib.get(\"skipped\", 0))\npassed = max(0, total - failures - errors - skipped)\n\nif total == 0:\n    print(\"REWARD_REASON=no_feature_tests\")\n    sys.exit(1)\n\nif failures == 0 and errors == 0 and skipped == 0:\n    reward = 1.0\n    reason = \"all_feature_and_regression_passed\"\nelse:\n    reward = round(passed / total, 4)\n    reason = f\"feature_partial_{passed}_of_{total}\"\n\nprint(f\"F2P_PASSED={passed} F2P_TOTAL={total} REWARD={reward} REWARD_REASON={reason}\")\nreward_path.write_text(f\"{reward}\\n\")\nPY\n",
+      "test_feature_py": "import click\nfrom click.testing import CliRunner\n\n\ndef test_group_aliases_attribute():\n    from click.core import Group\n    group = Group(name=\"test\")\n    assert hasattr(group, \"aliases\")\n    assert isinstance(group.aliases, (dict, type(None)))\n\n\ndef test_register_alias_method():\n    from click.core import Group\n    group = Group(name=\"test\")\n    @group.command(name=\"foo\")\n    def foo():\n        pass\n\n    assert hasattr(group, \"register_alias\")\n    group.register_alias(\"bar\", \"foo\")\n    assert \"bar\" in group.aliases or group.aliases.get(\"bar\") == \"foo\"\n\n\ndef test_resolve_command_alias():\n    from click.core import Group\n    group = Group(name=\"test\")\n    @group.command(name=\"foo\")\n    def foo():\n        click.echo(\"hello from foo\")\n\n    group.register_alias(\"bar\", \"foo\")\n    ctx = click.Context(group)\n    name, cmd, args = group.resolve_command(ctx, [\"bar\"])\n    assert name == \"foo\"\n    assert cmd is not None\n\n\ndef test_cli_runner_alias_invokation():\n    @click.group()\n    def cli():\n        pass\n\n    @cli.command()\n    def sub():\n        click.echo(\"sub command ran\")\n\n    cli.register_alias(\"alt\", \"sub\")\n    runner = CliRunner()\n    result = runner.invoke(cli, [\"alt\"])\n    assert result.exit_code == 0\n    assert \"sub command ran\" in result.output\n\n\ndef test_help_output_shows_aliases():\n    @click.group()\n    def cli():\n        pass\n\n    @cli.command()\n    def sub():\n        \"\"\"Sub help.\"\"\"\n        pass\n\n    cli.register_alias(\"alt\", \"sub\")\n    runner = CliRunner()\n    result = runner.invoke(cli, [\"--help\"])\n    assert result.exit_code == 0\n    assert \"alt\" in result.output\n\n\ndef test_register_alias_invalid_target():\n    from click.core import Group\n    group = Group(name=\"test\")\n    try:\n        group.register_alias(\"bar\", \"nonexistent\")\n    except (ValueError, KeyError, click.UsageError):\n        pass\n    else:\n        raise AssertionError(\"Expected an error when registering alias for nonexistent command\")\n",
+      "fail_to_pass": [
+        "test_feature.py::test_group_aliases_attribute",
+        "test_feature.py::test_register_alias_method",
+        "test_feature.py::test_resolve_command_alias",
+        "test_feature.py::test_cli_runner_alias_invokation",
+        "test_feature.py::test_help_output_shows_aliases",
+        "test_feature.py::test_register_alias_invalid_target"
+      ],
+      "pass_to_pass_count": 2434,
+      "evidence": {
+        "task_name": "command-alias-resolution",
+        "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+        "valid": false,
+        "gates": [
+          {
+            "gate": "G1_nop",
+            "passed": true,
+            "detail": "reward=0.0 (feature_partial_0_of_6)",
+            "metrics": {
+              "reward": 0.0,
+              "p2p_exit": 0,
+              "f2p_passed": 0,
+              "f2p_total": 6,
+              "failure_classification": "assertion_error=2, missing_attribute_or_option=4",
+              "failure_reasons": {
+                "assertion_error": 2,
+                "missing_attribute_or_option": 4
+              }
+            }
+          },
+          {
+            "gate": "G2_oracle",
+            "passed": true,
+            "detail": "reward=1.0 (all_feature_and_regression_passed)",
+            "metrics": {
+              "reward": 1.0,
+              "p2p_exit": 0,
+              "f2p_passed": 6,
+              "f2p_total": 6
+            }
+          },
+          {
+            "gate": "G4_spec_alignment",
+            "passed": true,
+            "detail": "All requirements (R1, R2, R3) are mapped to corresponding tests, and assertions follow strictly from the specification requirements (such as attribute presence, register_alias method behavior, resolve_command returning canonical name, CLI invocation, help output integration, and invalid target handling).",
+            "metrics": {
+              "requirements": 3,
+              "tests": 6,
+              "judge_model": "gemini-flash-lite-latest",
+              "prompt_version": "g4-align-v2",
+              "llm_judged": true,
+              "aligned": true,
+              "unmapped": [],
+              "under_specified": [],
+              "judge_independent_of_author": false
+            }
+          },
+          {
+            "gate": "G6_hygiene",
+            "passed": true,
+            "detail": "clean",
+            "metrics": {
+              "issues": 0,
+              "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+            }
+          },
+          {
+            "gate": "G7_behavioral",
+            "passed": true,
+            "detail": "fail_to_pass fails as expected across 2 upstream ref(s)",
+            "metrics": {
+              "checked_refs": [
+                {
+                  "ref": "origin/main",
+                  "sha": "08b803cf32ce",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                },
+                {
+                  "ref": "release:8.5.1",
+                  "sha": "cf19179e8e2f",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                }
+              ],
+              "already_present_on": []
+            }
+          },
+          {
+            "gate": "G3_mutation",
+            "passed": false,
+            "detail": "killed=10/15 score=0.6667 (threshold=0.7, excluded_equiv=0, excluded_invalid=0)",
+            "metrics": {
+              "killed": 10,
+              "total": 15,
+              "score": 0.6667,
+              "threshold": 0.7,
+              "excluded_equivalent": 0,
+              "excluded_invalid": 0,
+              "surviving_mutants": [
+                {
+                  "file": "src/click/core.py",
+                  "line": 1725,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 1809,
+                  "operator": "arg_drop"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 1811,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 1810,
+                  "operator": "bool_op_swap"
+                },
+                {
+                  "file": "src/click/core.py",
+                  "line": 1811,
+                  "operator": "arg_drop"
+                }
+              ]
+            }
+          },
+          {
+            "gate": "G5_flakiness",
+            "passed": true,
+            "detail": "3x nop & oracle consistent",
+            "metrics": {
+              "repeats": 3,
+              "nop_consistent": true,
+              "oracle_consistent": true
+            }
+          },
+          {
+            "gate": "G8b_solvability",
+            "passed": true,
+            "detail": "WARNING: unsolvable: solved 0/2 (rate=0.0, avg_lines=0.0)",
+            "metrics": {
+              "pass_rate": 0.0,
+              "passed_count": 0,
+              "k": 2,
+              "flag": "unsolvable",
+              "avg_changed_lines": 0.0,
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "passed": false,
+                  "patch_applied": true,
+                  "changed_lines": 2,
+                  "p2p_exit": 0,
+                  "f2p_exit": 1,
+                  "error": null,
+                  "failing_count": 6
+                },
+                {
+                  "attempt": 2,
+                  "passed": false,
+                  "error": "LLM output failed schema validation after 3 attempts: 1 validation error for ReferenceEditsOutput\nedits\n  List should have at least 1 item after validation, not 0 [type=too_short, input_value=[], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/too_short"
+                }
+              ],
+              "solver_model": "gemini-flash-lite-latest",
+              "author_model": "gemini-flash-lite-latest",
+              "solver_independent_of_author": false,
+              "strict": false,
+              "repository": "https://github.com/pallets/click"
+            }
+          },
+          {
+            "gate": "G8c_alt_solution",
+            "passed": true,
+            "detail": "WARNING: alt solution failed (over-specified tests likely) -> test_group_aliases_attribute: AssertionError: assert False",
+            "metrics": {
+              "alt_passed": false,
+              "over_specified_likely": true,
+              "primary_approach": "Modify click.core.Group directly to add alias storage, lookup, registration methods, and update command listing/help formatting inside Group.list_commands and format_commands to append/display aliases inline or as part of the command list.",
+              "alternative_approach": "Store aliases and command metadata in formatting helpers or extend HelpFormatter and group resolution metadata structures through a decoupled alias management mixin/helper module or localized extension inside formatting.py, injecting alias display formatting dynamically into help generation tables while keeping Group delegation clean via a helper lookup decorator/registry.",
+              "failing_tests": [
+                {
+                  "test": "test_group_aliases_attribute",
+                  "reason": "AssertionError: assert False"
+                },
+                {
+                  "test": "test_register_alias_method",
+                  "reason": "AssertionError: assert False"
+                },
+                {
+                  "test": "test_resolve_command_alias",
+                  "reason": "AttributeError: 'Group' object has no attribute 'register_alias'"
+                },
+                {
+                  "test": "test_cli_runner_alias_invokation",
+                  "reason": "AttributeError: 'Group' object has no attribute 'register_alias'"
+                },
+                {
+                  "test": "test_help_output_shows_aliases",
+                  "reason": "AttributeError: 'Group' object has no attribute 'register_alias'"
+                },
+                {
+                  "test": "test_register_alias_invalid_target",
+                  "reason": "AttributeError: 'Group' object has no attribute 'register_alias'"
+                }
+              ],
+              "error": null,
+              "model": "gemini-flash-lite-latest"
+            }
+          }
+        ],
+        "created_at": "2026-12-06T06:25:33.143385+00:00"
+      }
+    },
+    "table-output-formatter": {
+      "slug": "table-output-formatter",
+      "title": "Structured Tabular Output Formatting",
+      "bucket": "output_formatting",
+      "proposal": {
+        "task_slug": "table-output-formatter",
+        "title": "Structured Tabular Output Formatting",
+        "bucket": "output_formatting",
+        "summary": "Add a utility for formatting tabular data collections with automatic column width alignment and headers.",
+        "target_files": [
+          "src/click/formatting.py"
+        ],
+        "new_symbols": [
+          "formatting.TableFormatter"
+        ],
+        "requirements": [
+          "Implement a TableFormatter class capable of taking rows and headers.",
+          "Calculate optimal column widths dynamically based on terminal width and content.",
+          "Support alignment options such as left, right, and center for individual columns."
+        ]
+      },
+      "instruction_md": "# Feature Specification: Structured Tabular Output Formatting\n\n## Overview\nAdd a `TableFormatter` utility class to `src/click/formatting.py` for formatting collections of tabular data with automatic column width alignment, headers, and column alignment options.\n\n## Target Files\n- `src/click/formatting.py`\n\n## Requirements\n\n1. **Class Definition**: Implement a new public class `TableFormatter` in `src/click/formatting.py`.\n2. **Initialization**: \n   - The `__init__` signature must accept:\n     - `formatter`: An optional `HelpFormatter` instance, or create a default one if not provided.\n     - `widths`: An optional sequence of integers specifying fixed column widths.\n3. **Adding Data**: \n   - Provide a method `heading(self, *row: str)` to define or add table headers.\n   - Provide a method `write_row(self, *row: str)` to add a data row to the table.\n4. **Alignment**: \n   - Support alignment options (left, right, center) for individual columns via an `align` parameter or configuration method on `TableFormatter`.\n5. **Dynamic Width Calculation & Output**: \n   - Calculate optimal column widths dynamically based on content and available terminal width (utilizing the underlying `HelpFormatter` or terminal width limits).\n   - Provide a `write(self)` method that writes or returns the fully formatted table string according to the configured headings, rows, widths, and alignments.\n6. **Error Handling**: \n   - Raise a `TypeError` or `ValueError` if row lengths do not match the header length when strict validation is triggered, or handle ragged rows gracefully by padding with empty strings.",
+      "task_toml": "schema_version = \"1.4\"\nartifacts = []\n\n[task]\nname = \"innodata/table-output-formatter\"\nversion = \"1.0.0\"\ndescription = \"Add a utility for formatting tabular data collections with automatic column width alignment and headers.\"\nkeywords = [\"python\", \"click\", \"feature\", \"output_formatting\"]\n\n[[task.authors]]\nname = \"Innodata Task Factory\"\n\n[metadata]\nrepository = \"https://github.com/pallets/click\"\nbase_commit = \"cf19179e8e2fd54c601378cec9e0d21bb12b6fb1\"\nlicense = \"BSD-3-Clause\"\ndifficulty = \"hard\"\ncategory = \"output_formatting\"\ntags = [\"python\", \"click\", \"output_formatting\"]\n\n[verifier]\ntimeout_sec = 600.0\nenvironment_mode = \"shared\"\ncollect = []\n\n[verifier.env]\n\n[agent]\ntimeout_sec = 600.0\n\n[environment]\nnetwork_mode = \"public\"\nbuild_timeout_sec = 600.0\nos = \"linux\"\nmcp_servers = []\n\n[environment.env]\n\n[solution.env]\n",
+      "dockerfile": "FROM python:3.13-slim\n\nRUN apt-get update && apt-get install -y --no-install-recommends git bash less \\\n    && rm -rf /var/lib/apt/lists/*\n\nWORKDIR /app\n\n# Shallow single-commit checkout so no future upstream history is present\nRUN git init \\\n    && git remote add origin https://github.com/pallets/click.git \\\n    && git fetch --depth 1 origin cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 \\\n    && git checkout FETCH_HEAD \\\n    && git remote remove origin\n\nRUN pip install --no-cache-dir -e . pytest==9.2.0\n",
+      "solve_sh": "#!/bin/bash\nset -euo pipefail\ncd /app\ngit apply - <<'PATCH'\ndiff --git a/src/click/formatting.py b/src/click/formatting.py\nindex c4aa2de..8c14499 100644\n--- a/src/click/formatting.py\n+++ b/src/click/formatting.py\n@@ -299,6 +299,91 @@ class HelpFormatter:\n         return \"\".join(self.buffer)\n \n \n+class TableFormatter:\n+    \"\"\"Utility class for formatting collections of tabular data with\n+    automatic column width alignment, headers, and column alignment options.\n+    \"\"\"\n+\n+    def __init__(\n+        self,\n+        formatter: HelpFormatter | None = None,\n+        widths: cabc.Sequence[int] | None = None,\n+        align: cabc.Sequence[str] | str | None = None,\n+    ) -> None:\n+        self.formatter = formatter if formatter is not None else HelpFormatter()\n+        self.widths = list(widths) if widths is not None else []\n+        self.headings: list[str] = []\n+        self.rows: list[list[str]] = []\n+        if isinstance(align, str):\n+            self.align = [align.lower()]\n+        elif align is not None:\n+            self.align = [a.lower() for a in align]\n+        else:\n+            self.align = []\n+\n+    def heading(self, *row: str) -> None:\n+        \"\"\"Define or add table headers.\"\"\"\n+        self.headings = list(row)\n+\n+    def write_row(self, *row: str) -> None:\n+        \"\"\"Add a data row to the table.\"\"\"\n+        self.rows.append(list(row))\n+\n+    def write(self) -> str:\n+        \"\"\"Formats and writes the table into the underlying formatter or returns it.\"\"\"\n+        all_rows = []\n+        if self.headings:\n+            all_rows.append(tuple(self.headings))\n+        for r in self.rows:\n+            all_rows.append(tuple(r))\n+\n+        if not all_rows:\n+            return \"\"\n+\n+        col_count = max(len(r) for r in all_rows)\n+        if self.headings and len(self.headings) != col_count:\n+            raise ValueError(\"Row length does not match header length\")\n+\n+        # Pad rows and headings\n+        padded_rows = []\n+        for r in all_rows:\n+            padded_rows.append(list(r) + [\"\"] * (col_count - len(r)))\n+\n+        measured = measure_table(tuple(tuple(r) for r in padded_rows))\n+        widths = list(self.widths)\n+        while len(widths) < col_count:\n+            widths.append(0)\n+\n+        for idx, m in enumerate(measured):\n+            widths[idx] = max(widths[idx], m)\n+\n+        align = list(self.align)\n+        while len(align) < col_count:\n+            align.append(\"left\")\n+\n+        lines = []\n+        for r in padded_rows:\n+            formatted_cols = []\n+            for idx, col in enumerate(r):\n+                w = widths[idx]\n+                a = align[idx]\n+                vis_len = term_len(col)\n+                padding = max(0, w - vis_len)\n+                if a == \"right\":\n+                    formatted_cols.append(\" \" * padding + col)\n+                elif a == \"center\":\n+                    left_pad = padding // 2\n+                    right_pad = padding - left_pad\n+                    formatted_cols.append(\" \" * left_pad + col + \" \" * right_pad)\n+                else:\n+                    formatted_cols.append(col + \" \" * padding)\n+            lines.append(\"  \".join(formatted_cols).rstrip())\n+\n+        output = \"\\n\".join(lines) + \"\\n\"\n+        self.formatter.write(output)\n+        return output\n+\n+\n def join_options(options: cabc.Iterable[str]) -> tuple[str, bool]:\n     \"\"\"Given a list of option strings this joins them in the most appropriate\n     way and returns them in the form ``(formatted_string,\nPATCH\n",
+      "test_sh": "#!/bin/bash\nset -uo pipefail\n\nmkdir -p /logs/verifier\n\ncd /app\n\n# 1. Run regression suite (pass_to_pass)\npytest -p no:cacheprovider -q /app/tests\nP2P_EXIT=$?\necho \"P2P_EXIT=${P2P_EXIT}\"\n\n# 2. Run new feature tests (fail_to_pass)\npytest -p no:cacheprovider -v --junitxml=/logs/verifier/feature_junit.xml \"/tests/test_feature.py\"\nF2P_EXIT=$?\necho \"F2P_EXIT=${F2P_EXIT}\"\n\n# 3. Compute reward per validation matrix\npython3 - <<'PY' \"${P2P_EXIT}\"\nimport sys\nimport xml.etree.ElementTree as ET\nfrom pathlib import Path\n\np2p_exit = int(sys.argv[1])\njunit_path = Path(\"/logs/verifier/feature_junit.xml\")\nreward_path = Path(\"/logs/verifier/reward.txt\")\n\nif p2p_exit != 0:\n    print(\"REWARD_REASON=regression_failed\")\n    reward_path.write_text(\"0.0\\n\")\n    sys.exit(0)\n\nif not junit_path.exists():\n    print(\"REWARD_REASON=missing_feature_junit\")\n    sys.exit(1)\n\nroot = ET.parse(junit_path).getroot()\nsuite = root.find(\"testsuite\") if root.tag != \"testsuite\" else root\ntotal = int(suite.attrib.get(\"tests\", 0))\nfailures = int(suite.attrib.get(\"failures\", 0))\nerrors = int(suite.attrib.get(\"errors\", 0))\nskipped = int(suite.attrib.get(\"skipped\", 0))\npassed = max(0, total - failures - errors - skipped)\n\nif total == 0:\n    print(\"REWARD_REASON=no_feature_tests\")\n    sys.exit(1)\n\nif failures == 0 and errors == 0 and skipped == 0:\n    reward = 1.0\n    reason = \"all_feature_and_regression_passed\"\nelse:\n    reward = round(passed / total, 4)\n    reason = f\"feature_partial_{passed}_of_{total}\"\n\nprint(f\"F2P_PASSED={passed} F2P_TOTAL={total} REWARD={reward} REWARD_REASON={reason}\")\nreward_path.write_text(f\"{reward}\\n\")\nPY\n",
+      "test_feature_py": "import click\nfrom click.testing import CliRunner\n\n\ndef test_table_formatter_import():\n    from click.formatting import TableFormatter\n    formatter = TableFormatter()\n    assert formatter is not None\n\n\ndef test_table_formatter_heading_and_row():\n    from click.formatting import TableFormatter\n    formatter = TableFormatter()\n    formatter.heading(\"Name\", \"Age\")\n    formatter.write_row(\"Alice\", \"30\")\n    output = formatter.write()\n    assert \"Name\" in output\n    assert \"Alice\" in output\n\n\ndef test_table_formatter_custom_widths():\n    from click.formatting import TableFormatter\n    formatter = TableFormatter(widths=[10, 10])\n    formatter.heading(\"Col1\", \"Col2\")\n    formatter.write_row(\"Val1\", \"Val2\")\n    output = formatter.write()\n    assert isinstance(output, str)\n\n\ndef test_table_formatter_alignment():\n    from click.formatting import TableFormatter\n    formatter = TableFormatter()\n    formatter.heading(\"A\", \"B\")\n    formatter.write_row(\"1\", \"2\")\n    if hasattr(formatter, \"align\"):\n        formatter.align = [\"left\", \"right\"]\n    output = formatter.write()\n    assert \"A\" in output\n\n\ndef test_table_formatter_ragged_rows():\n    from click.formatting import TableFormatter\n    formatter = TableFormatter()\n    formatter.heading(\"Col1\", \"Col2\")\n    try:\n        formatter.write_row(\"OnlyOne\")\n        output = formatter.write()\n        assert \"OnlyOne\" in output\n    except (ValueError, TypeError):\n        assert True\n\n\ndef test_table_formatter_integration_command():\n    from click.formatting import TableFormatter\n    \n    @click.command()\n    def cli():\n        tf = TableFormatter()\n        tf.heading(\"Key\", \"Value\")\n        tf.write_row(\"status\", \"ok\")\n        click.echo(tf.write())\n        \n    result = CliRunner().invoke(cli)\n    assert result.exit_code == 0\n    assert \"status\" in result.output\n    assert \"ok\" in result.output\n",
+      "fail_to_pass": [
+        "test_feature.py::test_table_formatter_import",
+        "test_feature.py::test_table_formatter_heading_and_row",
+        "test_feature.py::test_table_formatter_custom_widths",
+        "test_feature.py::test_table_formatter_alignment",
+        "test_feature.py::test_table_formatter_ragged_rows",
+        "test_feature.py::test_table_formatter_integration_command"
+      ],
+      "pass_to_pass_count": 2434,
+      "evidence": {
+        "task_name": "table-output-formatter",
+        "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+        "valid": false,
+        "gates": [
+          {
+            "gate": "G1_nop",
+            "passed": true,
+            "detail": "reward=0.0 (feature_partial_0_of_6)",
+            "metrics": {
+              "reward": 0.0,
+              "p2p_exit": 0,
+              "f2p_passed": 0,
+              "f2p_total": 6,
+              "failure_classification": "missing_attribute_or_option=6",
+              "failure_reasons": {
+                "missing_attribute_or_option": 6
+              }
+            }
+          },
+          {
+            "gate": "G2_oracle",
+            "passed": true,
+            "detail": "reward=1.0 (all_feature_and_regression_passed)",
+            "metrics": {
+              "reward": 1.0,
+              "p2p_exit": 0,
+              "f2p_passed": 6,
+              "f2p_total": 6
+            }
+          },
+          {
+            "gate": "G4_spec_alignment",
+            "passed": false,
+            "detail": "Requirement R4 specifies supporting alignment options via an 'align' parameter or configuration method, but the test `test_table_formatter_alignment` checks `if hasattr(formatter, \"align\"):` and optionally assigns to it, making the test conditionally skip actual assertion of alignment behavior. Furthermore, requirement R4 is effectively unmapped because if `align` attribute is missing, the test still passes without verifying alignment functionality.",
+            "metrics": {
+              "requirements": 6,
+              "tests": 6,
+              "judge_model": "gemini-flash-lite-latest",
+              "prompt_version": "g4-align-v2",
+              "llm_judged": true,
+              "aligned": false,
+              "unmapped": [
+                "R4"
+              ],
+              "under_specified": [],
+              "judge_independent_of_author": false
+            }
+          },
+          {
+            "gate": "G6_hygiene",
+            "passed": true,
+            "detail": "clean",
+            "metrics": {
+              "issues": 0,
+              "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+            }
+          },
+          {
+            "gate": "G7_behavioral",
+            "passed": true,
+            "detail": "fail_to_pass fails as expected across 2 upstream ref(s)",
+            "metrics": {
+              "checked_refs": [
+                {
+                  "ref": "origin/main",
+                  "sha": "08b803cf32ce",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                },
+                {
+                  "ref": "release:8.5.1",
+                  "sha": "cf19179e8e2f",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                }
+              ],
+              "already_present_on": []
+            }
+          },
+          {
+            "gate": "G3_mutation",
+            "passed": true,
+            "detail": "killed=11/15 score=0.7333 (threshold=0.7, excluded_equiv=0, excluded_invalid=0)",
+            "metrics": {
+              "killed": 11,
+              "total": 15,
+              "score": 0.7333,
+              "threshold": 0.7,
+              "excluded_equivalent": 0,
+              "excluded_invalid": 0,
+              "surviving_mutants": [
+                {
+                  "file": "src/click/formatting.py",
+                  "line": 315,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/formatting.py",
+                  "line": 314,
+                  "operator": "arg_drop"
+                },
+                {
+                  "file": "src/click/formatting.py",
+                  "line": 318,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/formatting.py",
+                  "line": 320,
+                  "operator": "stmt_delete"
+                }
+              ]
+            }
+          },
+          {
+            "gate": "G5_flakiness",
+            "passed": true,
+            "detail": "3x nop & oracle consistent",
+            "metrics": {
+              "repeats": 3,
+              "nop_consistent": true,
+              "oracle_consistent": true
+            }
+          },
+          {
+            "gate": "G8b_solvability",
+            "passed": true,
+            "detail": "balanced: solved 2/2 (rate=1.0, avg_lines=203.0)",
+            "metrics": {
+              "pass_rate": 1.0,
+              "passed_count": 2,
+              "k": 2,
+              "flag": "balanced",
+              "avg_changed_lines": 203.0,
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 194,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                },
+                {
+                  "attempt": 2,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 212,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                }
+              ],
+              "solver_model": "gemini-flash-lite-latest",
+              "author_model": "gemini-flash-lite-latest",
+              "solver_independent_of_author": false,
+              "strict": false,
+              "repository": "https://github.com/pallets/click"
+            }
+          },
+          {
+            "gate": "G8c_alt_solution",
+            "passed": true,
+            "detail": "alt implementation passed all tests (changed_lines=154)",
+            "metrics": {
+              "alt_passed": true,
+              "over_specified_likely": false,
+              "primary_approach": "Implement TableFormatter using a direct internal list of rows, standard header/row validation, and direct formatting in write() using column widths and alignments.",
+              "alternative_approach": "Implement TableFormatter using an internal state machine that separates header specification, dynamic row collection, tuple padding via iter_rows, alignment mapping via helper functions, and delegates buffer writing through HelpFormatter.",
+              "changed_lines": 154,
+              "failing_tests": [],
+              "model": "gemini-flash-lite-latest"
+            }
+          }
+        ],
+        "created_at": "2026-12-06T06:34:24.864539+00:00"
+      }
+    },
+    "file-permission-mode-validation": {
+      "slug": "file-permission-mode-validation",
+      "title": "File Permission Mode Validation",
+      "bucket": "unknown",
+      "proposal": {},
+      "instruction_md": "# Feature Specification: File Permission Mode Parameter Validation\n\n## Summary\nImplement an octal file permission mode parameter type (`FileMode`) in `src/click/types.py` for validating and parsing Unix-style permission bits.\n\n## Requirements\n\n1. **Add `FileMode` Class**: Implement a new parameter type class `FileMode` in `src/click/types.py` inheriting from `ParamType[int]` (or the appropriate base class).\n2. **Constructor Signature**: \n   - `__init__(self, mode: str | None = None)` or standard parameter type initialization if applicable, supporting parsing of octal strings.\n3. **Octal Parsing**: \n   - Parse input strings representing file modes in octal notation (e.g., `'755'`, `'0644'`, `'644'`) into their integer representations.\n4. **Range and Format Validation**: \n   - Validate that the parsed integer falls within valid Unix permission ranges (from `0` to `0o777`).\n   - Conform to expected permission bitmasks.\n5. **Error Handling**: \n   - Raise a `BadParameter` exception when invalid octal notation, non-integer characters, or out-of-range permission values are supplied.\n6. **Export/Public API**: \n   - Ensure `FileMode` is exposed appropriately as part of the public types API in `src/click/types.py` and imported where necessary.",
+      "task_toml": "schema_version = \"1.4\"\nartifacts = []\n\n[task]\nname = \"innodata/file-permission-mode-validation\"\nversion = \"1.0.0\"\ndescription = \"Implement an octal file permission mode parameter type in `types.py` for validating unix-style permission bits.\"\nkeywords = [\"python\", \"click\", \"feature\", \"validation_semantics\"]\n\n[[task.authors]]\nname = \"Innodata Task Factory\"\n\n[metadata]\nrepository = \"https://github.com/pallets/click\"\nbase_commit = \"cf19179e8e2fd54c601378cec9e0d21bb12b6fb1\"\nlicense = \"BSD-3-Clause\"\ndifficulty = \"medium\"\ncategory = \"validation_semantics\"\ntags = [\"python\", \"click\", \"validation_semantics\"]\n\n[verifier]\ntimeout_sec = 600.0\nenvironment_mode = \"shared\"\ncollect = []\n\n[verifier.env]\n\n[agent]\ntimeout_sec = 600.0\n\n[environment]\nnetwork_mode = \"public\"\nbuild_timeout_sec = 600.0\nos = \"linux\"\nmcp_servers = []\n\n[environment.env]\n\n[solution.env]\n",
+      "dockerfile": "FROM python:3.13-slim\n\nRUN apt-get update && apt-get install -y --no-install-recommends git bash less \\\n    && rm -rf /var/lib/apt/lists/*\n\nWORKDIR /app\n\n# Shallow single-commit checkout so no future upstream history is present\nRUN git init \\\n    && git remote add origin https://github.com/pallets/click.git \\\n    && git fetch --depth 1 origin cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 \\\n    && git checkout FETCH_HEAD \\\n    && git remote remove origin\n\nRUN pip install --no-cache-dir -e . pytest==9.2.0\n",
+      "solve_sh": "#!/bin/bash\nset -euo pipefail\ncd /app\ngit apply - <<'PATCH'\ndiff --git a/src/click/types.py b/src/click/types.py\nindex b6e98a9..3cb18ee 100644\n--- a/src/click/types.py\n+++ b/src/click/types.py\n@@ -912,6 +912,34 @@ class FileInfoDict(ParamTypeInfoDict):\n     encoding: str | None\n \n \n+class FileMode(ParamType[int]):\n+    \"\"\"A parameter type that parses and validates Unix-style file permission modes.\"\"\"\n+\n+    name = \"integer\"\n+\n+    def convert(\n+        self,\n+        value: str | int,\n+        param: Parameter | None,\n+        ctx: Context | None,\n+    ) -> int:\n+        if isinstance(value, int):\n+            if 0 <= value <= 0o777:\n+                return value\n+            self.fail(f\"{value!r} is not a valid file mode.\", param, ctx)\n+\n+        try:\n+            # Accept octal strings with or without leading zero or 0o prefix\n+            val = int(value, 8)\n+        except ValueError:\n+            self.fail(f\"{value!r} is not a valid file mode.\", param, ctx)\n+\n+        if not (0 <= val <= 0o777):\n+            self.fail(f\"{value!r} is not a valid file mode.\", param, ctx)\n+\n+        return val\n+\n+\n class File(ParamType[t.IO[t.Any]]):\n     \"\"\"Declares a parameter to be a file for reading or writing.  The file\n     is automatically closed once the context tears down (after the command\nPATCH\n",
+      "test_sh": "#!/bin/bash\nset -uo pipefail\n\nmkdir -p /logs/verifier\n\ncd /app\n\n# 1. Run regression suite (pass_to_pass)\npytest -p no:cacheprovider -q /app/tests\nP2P_EXIT=$?\necho \"P2P_EXIT=${P2P_EXIT}\"\n\n# 2. Run new feature tests (fail_to_pass)\npytest -p no:cacheprovider -v --junitxml=/logs/verifier/feature_junit.xml \"/tests/test_feature.py\"\nF2P_EXIT=$?\necho \"F2P_EXIT=${F2P_EXIT}\"\n\n# 3. Compute reward per validation matrix\npython3 - <<'PY' \"${P2P_EXIT}\"\nimport sys\nimport xml.etree.ElementTree as ET\nfrom pathlib import Path\n\np2p_exit = int(sys.argv[1])\njunit_path = Path(\"/logs/verifier/feature_junit.xml\")\nreward_path = Path(\"/logs/verifier/reward.txt\")\n\nif p2p_exit != 0:\n    print(\"REWARD_REASON=regression_failed\")\n    reward_path.write_text(\"0.0\\n\")\n    sys.exit(0)\n\nif not junit_path.exists():\n    print(\"REWARD_REASON=missing_feature_junit\")\n    sys.exit(1)\n\nroot = ET.parse(junit_path).getroot()\nsuite = root.find(\"testsuite\") if root.tag != \"testsuite\" else root\ntotal = int(suite.attrib.get(\"tests\", 0))\nfailures = int(suite.attrib.get(\"failures\", 0))\nerrors = int(suite.attrib.get(\"errors\", 0))\nskipped = int(suite.attrib.get(\"skipped\", 0))\npassed = max(0, total - failures - errors - skipped)\n\nif total == 0:\n    print(\"REWARD_REASON=no_feature_tests\")\n    sys.exit(1)\n\nif failures == 0 and errors == 0 and skipped == 0:\n    reward = 1.0\n    reason = \"all_feature_and_regression_passed\"\nelse:\n    reward = round(passed / total, 4)\n    reason = f\"feature_partial_{passed}_of_{total}\"\n\nprint(f\"F2P_PASSED={passed} F2P_TOTAL={total} REWARD={reward} REWARD_REASON={reason}\")\nreward_path.write_text(f\"{reward}\\n\")\nPY\n",
+      "test_feature_py": "import click\nfrom click.testing import CliRunner\n\ndef test_file_mode_exists():\n    from click.types import FileMode\n    mode_type = FileMode()\n    assert isinstance(mode_type, click.ParamType)\n\ndef test_file_mode_valid_octal():\n    from click.types import FileMode\n    mode_type = FileMode()\n    assert mode_type.convert(\"755\", None, None) == 0o755\n    assert mode_type.convert(\"0644\", None, None) == 0o644\n    assert mode_type.convert(\"644\", None, None) == 0o644\n\ndef test_file_mode_invalid_string():\n    from click.types import FileMode\n    from click.exceptions import BadParameter\n    mode_type = FileMode()\n    try:\n        mode_type.convert(\"abc\", None, None)\n    except BadParameter:\n        pass\n    else:\n        raise AssertionError(\"Expected BadParameter for non-octal string\")\n\ndef test_file_mode_out_of_range():\n    from click.types import FileMode\n    from click.exceptions import BadParameter\n    mode_type = FileMode()\n    try:\n        mode_type.convert(\"1000\", None, None)\n    except BadParameter:\n        pass\n    else:\n        raise AssertionError(\"Expected BadParameter for out of range mode\")\n\ndef test_file_mode_click_integration():\n    @click.command()\n    @click.option(\"--mode\", type=__import__(\"click.types\", fromlist=[\"FileMode\"]).FileMode())\n    def cli(mode):\n        click.echo(f\"MODE:{mode}\")\n\n    runner = CliRunner()\n    result = runner.invoke(cli, [\"--mode\", \"755\"])\n    assert result.exit_code == 0\n    assert \"MODE:493\" in result.output or \"MODE:493\" in str(result.output)\n\ndef test_file_mode_click_invalid():\n    @click.command()\n    @click.option(\"--mode\", type=__import__(\"click.types\", fromlist=[\"FileMode\"]).FileMode())\n    def cli(mode):\n        click.echo(f\"MODE:{mode}\")\n\n    runner = CliRunner()\n    result = runner.invoke(cli, [\"--mode\", \"999\"])\n    assert result.exit_code != 0\n",
+      "fail_to_pass": [
+        "test_feature.py::test_file_mode_exists",
+        "test_feature.py::test_file_mode_valid_octal",
+        "test_feature.py::test_file_mode_invalid_string",
+        "test_feature.py::test_file_mode_out_of_range",
+        "test_feature.py::test_file_mode_click_integration",
+        "test_feature.py::test_file_mode_click_invalid"
+      ],
+      "pass_to_pass_count": 2434,
+      "evidence": {
+        "task_name": "file-permission-mode-validation",
+        "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+        "valid": false,
+        "gates": [
+          {
+            "gate": "G1_nop",
+            "passed": true,
+            "detail": "reward=0.0 (feature_partial_0_of_6)",
+            "metrics": {
+              "reward": 0.0,
+              "p2p_exit": 0,
+              "f2p_passed": 0,
+              "f2p_total": 6,
+              "failure_classification": "missing_attribute_or_option=6",
+              "failure_reasons": {
+                "missing_attribute_or_option": 6
+              }
+            }
+          },
+          {
+            "gate": "G2_oracle",
+            "passed": true,
+            "detail": "reward=1.0 (all_feature_and_regression_passed)",
+            "metrics": {
+              "reward": 1.0,
+              "p2p_exit": 0,
+              "f2p_passed": 6,
+              "f2p_total": 6
+            }
+          },
+          {
+            "gate": "G4_spec_alignment",
+            "passed": false,
+            "detail": "Requirement R2 specifies constructor parameters like `__init__(self, mode: str | None = None)`, but no test exercises passing an argument to the `FileMode` constructor.",
+            "metrics": {
+              "requirements": 6,
+              "tests": 6,
+              "judge_model": "gemini-flash-lite-latest",
+              "prompt_version": "g4-align-v2",
+              "llm_judged": true,
+              "aligned": false,
+              "unmapped": [
+                "R2"
+              ],
+              "under_specified": [],
+              "judge_independent_of_author": false
+            }
+          },
+          {
+            "gate": "G6_hygiene",
+            "passed": true,
+            "detail": "clean",
+            "metrics": {
+              "issues": 0,
+              "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+            }
+          },
+          {
+            "gate": "G7_behavioral",
+            "passed": true,
+            "detail": "fail_to_pass fails as expected across 2 upstream ref(s)",
+            "metrics": {
+              "checked_refs": [
+                {
+                  "ref": "origin/main",
+                  "sha": "08b803cf32ce",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                },
+                {
+                  "ref": "release:8.5.1",
+                  "sha": "cf19179e8e2f",
+                  "exit_code": 1,
+                  "passed": 0,
+                  "total": 6,
+                  "failures": 6,
+                  "errors": 0
+                }
+              ],
+              "already_present_on": []
+            }
+          },
+          {
+            "gate": "G3_mutation",
+            "passed": false,
+            "detail": "killed=5/15 score=0.3333 (threshold=0.7, excluded_equiv=0, excluded_invalid=0)",
+            "metrics": {
+              "killed": 5,
+              "total": 15,
+              "score": 0.3333,
+              "threshold": 0.7,
+              "excluded_equivalent": 0,
+              "excluded_invalid": 0,
+              "surviving_mutants": [
+                {
+                  "file": "src/click/types.py",
+                  "line": 737,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 918,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 929,
+                  "operator": "stmt_delete"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 927,
+                  "operator": "bool_negate"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 927,
+                  "operator": "cmp_flip"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 927,
+                  "operator": "cmp_flip"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 927,
+                  "operator": "const_delta"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 927,
+                  "operator": "const_delta"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 928,
+                  "operator": "return_none"
+                },
+                {
+                  "file": "src/click/types.py",
+                  "line": 929,
+                  "operator": "arg_drop"
+                }
+              ]
+            }
+          },
+          {
+            "gate": "G5_flakiness",
+            "passed": true,
+            "detail": "3x nop & oracle consistent",
+            "metrics": {
+              "repeats": 3,
+              "nop_consistent": true,
+              "oracle_consistent": true
+            }
+          },
+          {
+            "gate": "G8b_solvability",
+            "passed": true,
+            "detail": "balanced: solved 2/2 (rate=1.0, avg_lines=68.5)",
+            "metrics": {
+              "pass_rate": 1.0,
+              "passed_count": 2,
+              "k": 2,
+              "flag": "balanced",
+              "avg_changed_lines": 68.5,
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 80,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                },
+                {
+                  "attempt": 2,
+                  "passed": true,
+                  "patch_applied": true,
+                  "changed_lines": 57,
+                  "p2p_exit": 0,
+                  "f2p_exit": 0,
+                  "error": null,
+                  "failing_count": 0
+                }
+              ],
+              "solver_model": "gemini-flash-lite-latest",
+              "author_model": "gemini-flash-lite-latest",
+              "solver_independent_of_author": false,
+              "strict": false,
+              "repository": "https://github.com/pallets/click"
+            }
+          },
+          {
+            "gate": "G8c_alt_solution",
+            "passed": true,
+            "detail": "alt implementation passed all tests (changed_lines=76)",
+            "metrics": {
+              "alt_passed": true,
+              "over_specified_likely": false,
+              "primary_approach": "Implement `FileMode` class directly inheriting from `ParamType[int]` with standard `__init__`, `convert` method parsing octal strings via `int(value, 8)`, and checking range `0 <= mode <= 0o777` with `self.fail(...)` raising `BadParameter`.",
+              "alternative_approach": "Implement `FileMode` using a helper base/mixin parser or delegate validation via an internal regex/int-base parsing routine with standard metadata dictionary export (`to_info_dict`), ensuring robust error propagation through `self.fail`.",
+              "changed_lines": 76,
+              "failing_tests": [],
+              "model": "gemini-flash-lite-latest"
+            }
+          }
+        ],
+        "created_at": "2026-12-06T06:38:41.253448+00:00"
+      }
+    }
+  }
+}
