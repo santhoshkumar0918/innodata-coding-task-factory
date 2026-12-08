@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
@@ -19,6 +20,7 @@ import {
   startHarborJob,
   TaskDetail,
 } from "@/lib/api";
+import logo from "@/assets/f2p-icon.png";
 
 type InspectorTab = "spec" | "diff" | "gates" | "runner" | "propose";
 
@@ -202,6 +204,9 @@ export default function WorkbenchPage() {
       <header className="sticky top-0 z-30 w-full border-b border-white/10 bg-[#1D222B]/90 backdrop-blur-md">
         <div className="w-full px-6 lg:px-12 xl:px-16 h-16 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
+            <Link href="/" aria-label="fail2pass overview" className="shrink-0">
+              <Image src={logo} alt="fail2pass logo" width={32} height={32} priority className="h-8 w-8 rounded-md" />
+            </Link>
             <Link
               href="/"
               className="px-3 py-1.5 rounded-lg border border-white/15 bg-[#151920] hover:border-[#FACC15] text-xs font-mono text-[#E5E2DC] hover:text-[#FACC15] transition-colors"
