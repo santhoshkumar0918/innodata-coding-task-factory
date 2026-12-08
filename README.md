@@ -173,6 +173,43 @@ factory report --out runs/submission_5       # Generate Markdown scorecard (REPO
 | `PgUp`/`PgDn`, `Space`/`b`, `Home`/`End` | Scroll current view |
 | `?` / `r` / `q` | Help / Reload / Quit |
 
+### 7. Run in Docker, Codespaces or the Browser
+
+**GitHub Codespaces (nothing to install).** The devcontainer gives you Python 3.12 and its own Docker daemon, then installs the pinned dependencies and prepares `pallets/click` at the pinned commit (`scripts/setup-dev.sh`):
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/santhoshkumar0918/innodata-coding-task-factory?quickstart=1)
+
+```bash
+factory --help          # .venv is already on PATH
+./scripts/demo.sh runs/submission_5/llm_cache runs/demo_replay   # needs the run folder, see section 5
+```
+Add `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `MODEL_NAME` (and `JUDGE_*`) as Codespaces secrets; they appear as environment variables. Codespaces has a monthly free allowance for personal accounts; check GitHub's current limits.
+
+**Docker image.** The image holds the `factory` CLI, Harbor 0.25.0 and the Docker client. It uses the host's Docker daemon (Harbor runs one container per task), so mount the socket and mount the working directory at the *same path* so Harbor's bind mounts resolve on the host. Linux, macOS and WSL2:
+```bash
+docker build -t task-factory .
+alias factory-docker='docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD":"$PWD" -w "$PWD" --env-file .env task-factory'
+
+factory-docker tui --out runs/submission_5        # inspect a finished run
+factory-docker report --out runs/submission_5
+
+# full pipeline: prepare click once, then run
+docker run --rm -v "$PWD":"$PWD" -w "$PWD" --entrypoint /opt/factory/scripts/setup-click.sh task-factory
+factory-docker run --repo repos/click --commit cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 --n 5 --out runs/latest \
+  --pytest-bin "$PWD/repos/.click-venv/bin/pytest"
+```
+`--env-file .env` expects the file from `.env.example`; drop the flag if you export variables another way.
+
+**Live terminal in the browser.** `deploy/space/` serves the read-only `factory tui` dashboard over the web (ttyd) from a finished run, for a Hugging Face Space (Docker SDK). It shows recorded results and does not run the pipeline.
+```bash
+scripts/build-space.sh runs/submission_5          # assembles build/space (no llm_cache, refuses credential-like strings)
+docker build -t task-factory-viewer build/space
+docker run --rm -p 7860:7860 task-factory-viewer  # http://localhost:7860
+```
+To publish it, create a Space with the **Docker** SDK on huggingface.co, clone it, copy the contents of `build/space/` in, then commit and push (Hugging Face asks for an access token as the password).
+
+The static overview page in `site/` is deployed to GitHub Pages by `.github/workflows/pages.yml`.
+
 ---
 
 ## Command Access & Fail-Closed Behavior
