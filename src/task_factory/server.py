@@ -9,15 +9,18 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 import uuid
 import zipfile
+from collections import defaultdict, deque
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -26,8 +29,29 @@ from task_factory.gates.hygiene import check_hygiene
 from task_factory.report.evidence import discover_evidence_files
 
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+_P2P_PASSED_RE = re.compile(r"(\d+)\s+passed.*?\nP2P_EXIT=(\d+)", re.DOTALL)
+_F2P_SUMMARY_RE = re.compile(
+    r"F2P_EXIT=(\d+)\s+F2P_PASSED=(\d+)\s+F2P_TOTAL=(\d+)\s+REWARD=([0-9.]+)"
+)
+_TEST_CASE_RE = re.compile(r"::(test_[a-zA-Z0-9_]+)\s+(PASSED|FAILED|ERROR|SKIPPED)\b")
+
 _HARBOR_LOCK = asyncio.Lock()
 _JOBS: dict[str, dict[str, Any]] = {}
+_RATE_LOG: dict[str, deque[float]] = defaultdict(deque)
+
+_MAX_STORED_JOBS = 100
+_MAX_ACTIVE_JOBS = 4
+_RATE_WINDOW_SEC = 300.0
+_MAX_HARBOR_REQ_PER_WINDOW = 15
+
+_BUCKET_FALLBACKS = {
+    "file-permission-mode-validation": "validation_semantics",
+    "table-output-formatter": "output_formatting",
+    "command-alias-resolution": "new_rule",
+    "context-parameter-source-chaining": "feature_interaction",
+    "default-map-file-loader": "config_defaults",
+}
 
 
 def _run_dir() -> Path:
@@ -74,8 +98,19 @@ def _docker_available() -> bool:
         return False
 
 
+def _harbor_bin() -> str | None:
+    which = shutil.which("harbor")
+    if which:
+        return which
+    # Do not .resolve() sys.executable because venv python is a symlink to /usr/bin/python3.
+    sibling = Path(sys.executable).parent / "harbor"
+    if sibling.is_file():
+        return str(sibling)
+    return None
+
+
 def _harbor_available() -> bool:
-    return shutil.which("harbor") is not None
+    return _harbor_bin() is not None
 
 
 def _llm_configured() -> bool:
@@ -86,24 +121,118 @@ def _llm_configured() -> bool:
     )
 
 
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _enforce_rate_limit(request: Request) -> None:
+    ip = _client_ip(request)
+    now = time.monotonic()
+    q = _RATE_LOG[ip]
+    while q and now - q[0] > _RATE_WINDOW_SEC:
+        q.popleft()
+    if len(q) >= _MAX_HARBOR_REQ_PER_WINDOW:
+        raise HTTPException(
+            status_code=429,
+            detail="Rate limit exceeded for live container runs. Retry in a few minutes.",
+        )
+    q.append(now)
+
+
+def _enforce_queue_capacity() -> None:
+    active = sum(1 for j in _JOBS.values() if j["status"] in ("queued", "running"))
+    if active >= _MAX_ACTIVE_JOBS:
+        raise HTTPException(
+            status_code=429,
+            detail="Container runner is currently busy with queued jobs. Please retry in ~25s.",
+        )
+
+
+def _prune_old_jobs() -> None:
+    if len(_JOBS) <= _MAX_STORED_JOBS:
+        return
+    removable = [
+        jid
+        for jid, j in _JOBS.items()
+        if j["status"] not in ("queued", "running")
+    ]
+    for jid in removable[: len(_JOBS) - _MAX_STORED_JOBS]:
+        _JOBS.pop(jid, None)
+
+
+def _cleanup_stale_tmp() -> None:
+    cutoff = time.time() - 1800
+    tmp_root = Path(tempfile.gettempdir())
+    for p in tmp_root.glob("harbor_*"):
+        try:
+            if p.is_dir() and p.stat().st_mtime < cutoff:
+                shutil.rmtree(p, ignore_errors=True)
+        except Exception:
+            pass
+
+
+def _parse_pytest_summary(pytest_output: str) -> dict[str, Any]:
+    p2p_passed = None
+    p2p_exit = None
+    m_p2p = _P2P_PASSED_RE.search(pytest_output)
+    if m_p2p:
+        p2p_passed = int(m_p2p.group(1))
+        p2p_exit = int(m_p2p.group(2))
+
+    f2p_passed = None
+    f2p_total = None
+    m_f2p = _F2P_SUMMARY_RE.search(pytest_output)
+    if m_f2p:
+        f2p_passed = int(m_f2p.group(2))
+        f2p_total = int(m_f2p.group(3))
+
+    tests: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for match in _TEST_CASE_RE.finditer(pytest_output):
+        name, status = match.group(1), match.group(2)
+        if name not in seen:
+            seen.add(name)
+            tests.append({"name": name, "status": status})
+
+    return {
+        "p2p_passed": p2p_passed,
+        "p2p_exit": p2p_exit,
+        "f2p_passed": f2p_passed,
+        "f2p_total": f2p_total,
+        "f2p_tests": tests,
+    }
+
+
 app = FastAPI(
     title="fail2pass Task Factory API",
-    version="0.1.0",
-    description="API for inspecting Harbor 0.25.x task packages, quality gates, and live Docker validation.",
+    version="0.2.0",
+    description="Hardened API for inspecting Harbor 0.25.x task packages, quality gates, and live Docker validation.",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "https://santhoshkumar0918.github.io",
+    ],
+    allow_origin_regex=r"^https://[a-z0-9-]+\.vercel\.app$",
     allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
 
 
 class HarborJobRequest(BaseModel):
     task_slug: str = Field(..., min_length=1, max_length=120)
     agent: Literal["nop", "oracle"] = "nop"
+
+
+class HarborVerifyRequest(BaseModel):
+    task_slug: str = Field(..., min_length=1, max_length=120)
 
 
 class ProposeRequest(BaseModel):
@@ -131,15 +260,6 @@ def health() -> dict[str, Any]:
         "active_jobs": sum(1 for j in _JOBS.values() if j["status"] in ("queued", "running")),
         "tasks_count": len(summary.get("validated", [])),
     }
-
-
-_BUCKET_FALLBACKS = {
-    "file-permission-mode-validation": "validation_semantics",
-    "table-output-formatter": "output_formatting",
-    "command-alias-resolution": "new_rule",
-    "context-parameter-source-chaining": "feature_interaction",
-    "default-map-file-loader": "config_defaults",
-}
 
 
 def _proposals_by_slug(run_dir: Path) -> dict[str, dict[str, Any]]:
@@ -184,6 +304,8 @@ def get_run_overview() -> dict[str, Any]:
                 "title": prop.get("title") or slug.replace("-", " ").title(),
                 "bucket": prop.get("bucket") or _BUCKET_FALLBACKS.get(slug, "unknown"),
                 "summary": prop.get("summary", ""),
+                "target_files": prop.get("target_files", []),
+                "new_symbols": prop.get("new_symbols", []),
                 "valid": bool(ev_data.get("valid", False)),
                 "hard_gates_passed": all(
                     gates_map.get(g, {}).get("passed", False)
@@ -264,12 +386,10 @@ def run_live_hygiene(slug: str) -> dict[str, Any]:
     return asdict(record)
 
 
-async def _execute_harbor_job(job_id: str, task_dir: Path, agent: str) -> None:
-    _JOBS[job_id]["status"] = "running"
-    _JOBS[job_id]["started_at"] = datetime.now(timezone.utc).isoformat()
-    tmp_out = Path(tempfile.mkdtemp(prefix=f"harbor_{job_id}_"))
+async def _run_harbor_once(task_dir: Path, agent: str, harbor_bin: str) -> dict[str, Any]:
+    tmp_out = Path(tempfile.mkdtemp(prefix=f"harbor_{agent}_"))
     cmd = [
-        "harbor",
+        harbor_bin,
         "run",
         "-p",
         str(task_dir),
@@ -282,80 +402,188 @@ async def _execute_harbor_job(job_id: str, task_dir: Path, agent: str) -> None:
         "--no-delete",
         "-y",
     ]
+    proc: asyncio.subprocess.Process | None = None
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+        )
+        stdout_bytes, _ = await asyncio.wait_for(proc.communicate(), timeout=240)
+        output = _ANSI_RE.sub("", stdout_bytes.decode("utf-8", errors="replace"))
+        reward = None
+        reward_files = list(tmp_out.rglob("reward.txt"))
+        if reward_files:
+            try:
+                reward = float(reward_files[0].read_text(encoding="utf-8").strip())
+            except ValueError:
+                reward = None
+        pytest_output = ""
+        stdout_files = list(tmp_out.rglob("test-stdout.txt"))
+        if stdout_files:
+            pytest_output = stdout_files[0].read_text(encoding="utf-8", errors="replace")[-6000:]
+        return {
+            "agent": agent,
+            "status": "completed" if proc.returncode == 0 else "failed",
+            "exit_code": proc.returncode,
+            "reward": reward,
+            "logs": output[-8000:],
+            "pytest_output": pytest_output,
+            "parsed": _parse_pytest_summary(pytest_output),
+        }
+    except asyncio.TimeoutError:
+        if proc and proc.returncode is None:
+            try:
+                proc.kill()
+                await proc.wait()
+            except Exception:
+                pass
+        return {
+            "agent": agent,
+            "status": "failed",
+            "exit_code": -1,
+            "reward": None,
+            "logs": "Harbor execution timed out after 240s.",
+            "pytest_output": "",
+            "parsed": {},
+        }
+    except Exception as exc:
+        return {
+            "agent": agent,
+            "status": "failed",
+            "exit_code": -1,
+            "reward": None,
+            "logs": f"Execution error: {exc}",
+            "pytest_output": "",
+            "parsed": {},
+        }
+    finally:
+        shutil.rmtree(tmp_out, ignore_errors=True)
+
+
+async def _execute_harbor_job(job_id: str, task_dir: Path, agent: str, harbor_bin: str) -> None:
+    _JOBS[job_id]["started_at"] = datetime.now(timezone.utc).isoformat()
     async with _HARBOR_LOCK:
-        try:
-            proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.STDOUT,
-            )
-            stdout_bytes, _ = await asyncio.wait_for(proc.communicate(), timeout=240)
-            output = stdout_bytes.decode("utf-8", errors="replace")
-            reward = None
-            reward_files = list(tmp_out.rglob("reward.txt"))
-            if reward_files:
-                try:
-                    reward = float(reward_files[0].read_text(encoding="utf-8").strip())
-                except ValueError:
-                    reward = None
-            _JOBS[job_id].update(
-                {
-                    "status": "completed" if proc.returncode == 0 else "failed",
-                    "exit_code": proc.returncode,
-                    "reward": reward,
-                    "logs": output[-8000:],
-                    "finished_at": datetime.now(timezone.utc).isoformat(),
-                }
-            )
-        except asyncio.TimeoutError:
-            _JOBS[job_id].update(
-                {
-                    "status": "failed",
-                    "exit_code": -1,
-                    "logs": "Harbor execution timed out after 240s.",
-                    "finished_at": datetime.now(timezone.utc).isoformat(),
-                }
-            )
-        except Exception as exc:
-            _JOBS[job_id].update(
-                {
-                    "status": "failed",
-                    "exit_code": -1,
-                    "logs": f"Execution error: {exc}",
-                    "finished_at": datetime.now(timezone.utc).isoformat(),
-                }
-            )
-        finally:
-            shutil.rmtree(tmp_out, ignore_errors=True)
+        _JOBS[job_id]["status"] = "running"
+        res = await _run_harbor_once(task_dir, agent, harbor_bin)
+        _JOBS[job_id].update(
+            {
+                "status": res["status"],
+                "exit_code": res["exit_code"],
+                "reward": res["reward"],
+                "logs": res["logs"],
+                "pytest_output": res["pytest_output"],
+                "parsed": res["parsed"],
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
 
 
-@app.post("/api/jobs/harbor")
-async def start_harbor_job(req: HarborJobRequest) -> dict[str, Any]:
-    task_dir = _safe_task_dir(req.task_slug)
-    if not _docker_available() or not _harbor_available():
+async def _execute_verify_job(job_id: str, task_dir: Path, harbor_bin: str) -> None:
+    _JOBS[job_id]["started_at"] = datetime.now(timezone.utc).isoformat()
+    async with _HARBOR_LOCK:
+        _JOBS[job_id]["status"] = "running"
+        _JOBS[job_id]["current_phase"] = "nop"
+        nop_res = await _run_harbor_once(task_dir, "nop", harbor_bin)
+        _JOBS[job_id]["phases"]["nop"] = nop_res
+
+        _JOBS[job_id]["current_phase"] = "oracle"
+        oracle_res = await _run_harbor_once(task_dir, "oracle", harbor_bin)
+        _JOBS[job_id]["phases"]["oracle"] = oracle_res
+
+        verified = nop_res.get("reward") == 0.0 and oracle_res.get("reward") == 1.0
+        _JOBS[job_id].update(
+            {
+                "status": "completed" if verified else "failed",
+                "current_phase": "done",
+                "exit_code": 0 if verified else 1,
+                "reward": oracle_res.get("reward"),
+                "logs": oracle_res.get("logs", ""),
+                "pytest_output": oracle_res.get("pytest_output", ""),
+                "parsed": oracle_res.get("parsed", {}),
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+
+
+def _require_docker_and_harbor(task_slug: str, agent_label: str) -> str:
+    harbor_bin = _harbor_bin()
+    docker_ok = _docker_available()
+    if not docker_ok or not harbor_bin:
+        reason = (
+            "Docker daemon is not running on this host (start Docker Desktop locally or use our Azure Docker VM)."
+            if not docker_ok
+            else "harbor CLI is not installed on this API host."
+        )
         raise HTTPException(
             status_code=503,
             detail={
-                "error": "Docker daemon or harbor CLI is not available on this API host.",
+                "error": reason,
                 "command": (
-                    f"harbor run -p runs/submission_5/tasks/{req.task_slug} "
-                    f"-a {req.agent} -k 1 -o runs/val_{req.agent} --no-delete -y"
+                    f"harbor run -p runs/submission_5/tasks/{task_slug} "
+                    f"-a {agent_label} -k 1 -o runs/val_{agent_label} --no-delete -y"
                 ),
             },
         )
+    return harbor_bin
+
+
+@app.post("/api/jobs/harbor")
+async def start_harbor_job(req: HarborJobRequest, request: Request) -> dict[str, Any]:
+    task_dir = _safe_task_dir(req.task_slug)
+    harbor_bin = _require_docker_and_harbor(req.task_slug, req.agent)
+    _enforce_rate_limit(request)
+    _enforce_queue_capacity()
+    _prune_old_jobs()
+    _cleanup_stale_tmp()
+
     job_id = uuid.uuid4().hex[:10]
     _JOBS[job_id] = {
         "job_id": job_id,
         "task_slug": req.task_slug,
         "agent": req.agent,
+        "mode": "single",
         "status": "queued",
         "exit_code": None,
         "reward": None,
         "logs": "",
+        "pytest_output": "",
+        "parsed": {},
         "started_at": None,
         "finished_at": None,
     }
-    asyncio.create_task(_execute_harbor_job(job_id, task_dir, req.agent))
+    asyncio.create_task(_execute_harbor_job(job_id, task_dir, req.agent, harbor_bin))
+    return _JOBS[job_id]
+
+
+@app.post("/api/jobs/verify")
+async def start_verify_job(req: HarborVerifyRequest, request: Request) -> dict[str, Any]:
+    """Run full Fail->Pass proof (nop=0.0 then oracle=1.0) in one job."""
+    task_dir = _safe_task_dir(req.task_slug)
+    harbor_bin = _require_docker_and_harbor(req.task_slug, "oracle")
+    _enforce_rate_limit(request)
+    _enforce_queue_capacity()
+    _prune_old_jobs()
+    _cleanup_stale_tmp()
+
+    job_id = uuid.uuid4().hex[:10]
+    _JOBS[job_id] = {
+        "job_id": job_id,
+        "task_slug": req.task_slug,
+        "agent": "verify",
+        "mode": "verify",
+        "current_phase": "nop",
+        "status": "queued",
+        "exit_code": None,
+        "reward": None,
+        "logs": "",
+        "pytest_output": "",
+        "parsed": {},
+        "phases": {"nop": None, "oracle": None},
+        "started_at": None,
+        "finished_at": None,
+    }
+    asyncio.create_task(_execute_verify_job(job_id, task_dir, harbor_bin))
     return _JOBS[job_id]
 
 

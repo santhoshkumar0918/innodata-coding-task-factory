@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from task_factory.server import app
+from task_factory.server import _parse_pytest_summary, app
 
 client = TestClient(app)
 
@@ -65,3 +65,22 @@ def test_propose_preview_and_invalid_slug() -> None:
     body = prop.json()
     assert body["task_slug"] == "add-strict-envvar-prefix-validation"
     assert body["gates"]["G6_hygiene_precheck"]["passed"] is True
+
+
+def test_parse_pytest_summary() -> None:
+    sample = """
+2434 passed, 24 skipped in 5.10s
+P2P_EXIT=0
+../tests/test_feature.py::test_alpha FAILED [ 50%]
+../tests/test_feature.py::test_beta PASSED [100%]
+F2P_EXIT=1 F2P_PASSED=1 F2P_TOTAL=2 REWARD=0.5
+"""
+    parsed = _parse_pytest_summary(sample)
+    assert parsed["p2p_passed"] == 2434
+    assert parsed["p2p_exit"] == 0
+    assert parsed["f2p_passed"] == 1
+    assert parsed["f2p_total"] == 2
+    assert parsed["f2p_tests"] == [
+        {"name": "test_alpha", "status": "FAILED"},
+        {"name": "test_beta", "status": "PASSED"},
+    ]
