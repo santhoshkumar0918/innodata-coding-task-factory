@@ -68,3 +68,66 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/empty_run"
           factory tui --out "$RUNNER_TEMP/empty_run" --once | tail -n 3
+
+  docker:
+    name: docker images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build factory image
+        run: docker build -t task-factory .
+
+      - name: Factory image has the CLI, Harbor and the Docker client
+        run: |
+          docker run --rm task-factory --help | head -n 3
+          docker run --rm --entrypoint harbor task-factory --version
+          sock="-v /var/run/docker.sock:/var/run/docker.sock"
+          docker run --rm $sock --entrypoint docker task-factory version --format '{{.Client.Version}}'
+          docker run --rm $sock --entrypoint docker task-factory compose version
+          docker run --rm $sock --entrypoint docker task-factory buildx version
+
+      - name: Click setup script yields a green baseline
+        run: |
+          bash scripts/setup-click.sh
+          git -C repos/click rev-parse HEAD
+          cd repos/click && ../.click-venv/bin/pytest -q -p no:cacheprovider -x
+
+      - name: Build the live-terminal (Space) image from a sample run
+        run: |
+          mkdir -p /tmp/sample
+          docker run --rm -v "$PWD":/w -v /tmp/sample:/out --entrypoint python task-factory -c \
+            "import sys; sys.path.insert(0, '/w/tests'); from pathlib import Path; from test_tui import _seed_rich_run; _seed_rich_run(Path('/out/run'))"
+          bash scripts/build-space.sh /tmp/sample/run /tmp/space
+          docker build -t task-factory-viewer /tmp/space
+
+      - name: Live terminal serves the dashboard over a WebSocket
+        run: |
+          docker run -d --name viewer -p 7860:7860 task-factory-viewer
+          for i in $(seq 1 30); do curl -sf http://localhost:7860/ -o /tmp/index.html && break; sleep 1; done
+          grep -qi ttyd /tmp/index.html
+          curl -sf http://localhost:7860/token
+          echo
+          pip install --quiet websockets
+          python - <<'PY'
+          import asyncio, json
+          import websockets
+
+          async def main():
+              async with websockets.connect("ws://localhost:7860/ws", subprotocols=["tty"]) as ws:
+                  await ws.send(json.dumps({"AuthToken": "", "columns": 140, "rows": 40}))
+                  buf = b""
+                  for _ in range(300):
+                      msg = await asyncio.wait_for(ws.recv(), 15)
+                      data = msg if isinstance(msg, bytes) else msg.encode()
+                      if data[:1] == b"0":
+                          buf += data[1:]
+                      if b"INNODATA" in buf:
+                          print("dashboard rendered over the WebSocket")
+                          return
+                  raise SystemExit("dashboard text never arrived")
+
+          asyncio.run(main())
+          PY
+          docker logs viewer | tail -n 5
