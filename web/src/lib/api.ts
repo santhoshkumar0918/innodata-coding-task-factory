@@ -12,6 +12,8 @@ export interface TaskSummary {
   title: string;
   bucket: string;
   summary: string;
+  target_files?: string[];
+  new_symbols?: string[];
   valid: boolean;
   hard_gates_passed: boolean;
   gates: Record<string, GateResult>;
@@ -75,14 +77,40 @@ export interface HealthStatus {
   live_backend: boolean;
 }
 
+export interface ParsedPytest {
+  p2p_passed?: number | null;
+  p2p_exit?: number | null;
+  f2p_passed?: number | null;
+  f2p_total?: number | null;
+  f2p_tests?: Array<{ name: string; status: string }>;
+}
+
+export interface HarborPhaseResult {
+  agent: "nop" | "oracle";
+  status: string;
+  exit_code: number | null;
+  reward: number | null;
+  logs: string;
+  pytest_output?: string;
+  parsed?: ParsedPytest;
+}
+
 export interface HarborJob {
   job_id: string;
   task_slug: string;
-  agent: "nop" | "oracle";
+  agent: "nop" | "oracle" | "verify";
+  mode?: "single" | "verify";
+  current_phase?: "nop" | "oracle" | "done";
   status: "queued" | "running" | "completed" | "failed";
   exit_code: number | null;
   reward: number | null;
   logs: string;
+  pytest_output?: string;
+  parsed?: ParsedPytest;
+  phases?: {
+    nop?: HarborPhaseResult | null;
+    oracle?: HarborPhaseResult | null;
+  };
 }
 
 export interface ProposeResponse {
@@ -106,7 +134,7 @@ async function fetchWithTimeout(
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await fetch(url, { cache: "no-store", ...options, signal: controller.signal });
   } finally {
     clearTimeout(id);
   }
@@ -206,7 +234,7 @@ export async function startHarborJob(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ task_slug: taskSlug, agent }),
     },
-    8000
+    10000
   );
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -219,9 +247,35 @@ export async function startHarborJob(
   return (await res.json()) as HarborJob;
 }
 
+export async function startVerifyJob(taskSlug: string): Promise<HarborJob> {
+  const res = await fetchWithTimeout(
+    `${API_BASE}/api/jobs/verify`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task_slug: taskSlug }),
+    },
+    10000
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(
+      err?.detail?.error ||
+        err?.detail ||
+        `Full verification could not start (HTTP ${res.status})`
+    );
+  }
+  return (await res.json()) as HarborJob;
+}
+
 export async function getHarborJob(jobId: string): Promise<HarborJob> {
-  const res = await fetchWithTimeout(`${API_BASE}/api/jobs/${jobId}`, {}, 5000);
-  if (!res.ok) throw new Error("Failed to poll Harbor job");
+  const res = await fetchWithTimeout(`${API_BASE}/api/jobs/${jobId}`, {}, 15000);
+  if (res.status === 404) {
+    const err = new Error("Job not found or server restarted");
+    (err as Error & { status?: number }).status = 404;
+    throw err;
+  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()) as HarborJob;
 }
 
