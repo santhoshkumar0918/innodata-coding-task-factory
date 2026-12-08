@@ -9,6 +9,7 @@ import logo from "@/assets/f2p-icon.png";
 const VIDEOS = [
   {
     id: "9a-DYjItfe8",
+    shortLabel: "01 · Live Demo",
     label: "Live Prototype Demo",
     duration: "New",
     title: "fail2pass — Coding Task Factory (Live Prototype Demo)",
@@ -21,6 +22,7 @@ const VIDEOS = [
   },
   {
     id: "vYbDPzs2Ujk",
+    shortLabel: "02 · Pipeline (4:12)",
     label: "Pipeline & Harbor Run",
     duration: "4:12",
     title: "fail2pass — Coding Task Factory Live Demo",
@@ -34,6 +36,7 @@ const VIDEOS = [
   },
   {
     id: "k1UHbKVKVLA",
+    shortLabel: "03 · Pitch Deck (2:14)",
     label: "Pitch Deck",
     duration: "2:14",
     title: "fail2pass — Track 1 Coding Task Factory | Pitch Deck Walkthrough",
@@ -263,23 +266,23 @@ export default function LandingPage() {
                       <button
                         key={v.id}
                         onClick={() => setActiveVideoIdx(idx)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all ${
+                        className={`whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-mono transition-all ${
                           activeVideoIdx === idx
                             ? "bg-[#1D222B] text-[#FACC15] font-bold shadow-sm"
                             : "bg-[#1D222B]/10 text-[#1D222B]/80 hover:bg-[#1D222B]/20"
                         }`}
                       >
-                        0{idx + 1} · {v.label} ({v.duration})
+                        {v.shortLabel}
                       </button>
                     ))}
                   </div>
 
                   <button
                     onClick={() => setTheaterOpen(true)}
-                    className="px-3 py-1.5 rounded-lg bg-[#FACC15] hover:bg-[#FDE047] text-[#1D222B] text-xs font-mono font-bold border border-[#1D222B]/15 transition-all"
+                    className="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg bg-[#FACC15] hover:bg-[#FDE047] text-[#1D222B] text-xs font-mono font-bold border border-[#1D222B]/15 transition-all"
                     title="Open large theater modal"
                   >
-                    ⤢ Pop Out Theater
+                    ⤢ Theater
                   </button>
                 </div>
 
@@ -287,7 +290,7 @@ export default function LandingPage() {
                 <div className="aspect-video w-full overflow-hidden rounded-xl bg-black border border-[#1D222B]/15">
                   <iframe
                     key={activeVideo.id}
-                    className="w-full h-full"
+                    className={theaterOpen ? "invisible w-full h-full" : "w-full h-full"}
                     src={`https://www.youtube.com/embed/${activeVideo.id}?rel=0`}
                     title={activeVideo.title}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -328,7 +331,7 @@ export default function LandingPage() {
         <section className="w-full bg-[#151920] border-b border-white/10">
           <div className="w-full px-6 lg:px-12 xl:px-16 py-5 grid md:grid-cols-3 gap-4 items-center text-xs font-mono">
             <div className="flex items-center gap-3">
-              <span className="px-2.5 py-1 rounded bg-rose-500/15 border border-rose-500/35 text-rose-300 font-bold">
+              <span className="whitespace-nowrap shrink-0 px-2.5 py-1 rounded bg-rose-500/15 border border-rose-500/35 text-rose-300 font-bold">
                 nop = 0.0
               </span>
               <span className="text-[#E5E2DC]/80">
@@ -336,7 +339,7 @@ export default function LandingPage() {
               </span>
             </div>
             <div className="flex items-center gap-3 md:border-x md:border-white/10 md:px-6">
-              <span className="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold">
+              <span className="whitespace-nowrap shrink-0 px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold">
                 oracle = 1.0
               </span>
               <span className="text-[#E5E2DC]/80">
@@ -469,9 +472,42 @@ export default function LandingPage() {
         </section>
       </main>
 
+      {/* Footer */}
+      <footer className="w-full border-t border-white/10 bg-[#151920]">
+        <div className="w-full px-6 lg:px-12 xl:px-16 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs font-mono text-[#E5E2DC]/70">
+          <div>
+            <span className="text-white font-bold">Team fail2pass</span> · Innodata AI Hackathon 2026 · Track 1 Coding Task Factory
+          </div>
+          <div className="flex flex-wrap gap-5">
+            <Link href="/workbench" className="hover:text-[#FACC15] transition-colors">
+              Live Workbench
+            </Link>
+            <a
+              href="https://www.youtube.com/playlist?list=PLCcdKb-Nc-_8"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[#FACC15] transition-colors"
+            >
+              YouTube Playlist ↗
+            </a>
+            <a
+              href="https://github.com/santhoshkumar0918/innodata-coding-task-factory"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[#FACC15] transition-colors"
+            >
+              GitHub Repository ↗
+            </a>
+          </div>
+        </div>
+      </footer>
+
       {/* Pop-out Theater Modal Card */}
       {theaterOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Demo Video Theater"
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-8"
           onClick={() => setTheaterOpen(false)}
         >

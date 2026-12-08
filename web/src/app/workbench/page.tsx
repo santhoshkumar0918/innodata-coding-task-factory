@@ -145,11 +145,20 @@ export default function WorkbenchPage() {
     return () => clearInterval(timer);
   }, [harborJob]);
 
+  function selectTask(slug: string) {
+    setSelectedSlug(slug);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("task", slug);
+      window.history.replaceState(null, "", url.toString());
+    }
+  }
+
   async function handleRunHygiene() {
     if (!selectedSlug) return;
     setHygieneError("");
     try {
-      const res = await runLiveHygiene(selectedSlug);
+      const res = await runLiveHygiene(selectedSlug, detail ?? undefined);
       setHygieneResult(res);
     } catch (err) {
       setHygieneError(
@@ -202,22 +211,22 @@ export default function WorkbenchPage() {
     <div className="min-h-screen w-full bg-[#1D222B] text-[#F4F3EF]">
       {/* Full-Width Header */}
       <header className="sticky top-0 z-30 w-full border-b border-white/10 bg-[#1D222B]/90 backdrop-blur-md">
-        <div className="w-full px-6 lg:px-12 xl:px-16 h-16 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="w-full px-4 sm:px-6 lg:px-12 xl:px-16 min-h-16 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <Link href="/" aria-label="fail2pass overview" className="shrink-0">
               <Image src={logo} alt="fail2pass logo" width={32} height={32} priority className="h-8 w-8 rounded-md" />
             </Link>
             <Link
               href="/"
-              className="px-3 py-1.5 rounded-lg border border-white/15 bg-[#151920] hover:border-[#FACC15] text-xs font-mono text-[#E5E2DC] hover:text-[#FACC15] transition-colors"
+              className="shrink-0 px-3 py-1.5 rounded-lg border border-white/15 bg-[#151920] hover:border-[#FACC15] text-xs font-mono text-[#E5E2DC] hover:text-[#FACC15] transition-colors"
             >
               ← Overview
             </Link>
-            <div>
-              <h1 className="font-display text-sm sm:text-base font-bold tracking-tight text-white">
+            <div className="min-w-0">
+              <h1 className="font-display text-sm sm:text-base font-bold tracking-tight text-white truncate">
                 fail2pass Verification Workbench
               </h1>
-              <p className="text-[11px] font-mono text-[#E5E2DC]/65">
+              <p className="text-[11px] font-mono text-[#E5E2DC]/65 truncate">
                 pallets/click@8.5.1 · base{" "}
                 {run?.base_commit.slice(0, 8) || "cf19179e"} · 5/5 hard gates pass
               </p>
@@ -246,22 +255,24 @@ export default function WorkbenchPage() {
             >
               {health?.docker_available && health?.harbor_available
                 ? "Docker + Harbor Live"
-                : "Harbor CLI Ready"}
+                : health?.live_backend
+                ? "FastAPI Live · CLI Mode"
+                : "Static Snapshot · Downloads Active"}
             </span>
           </div>
         </div>
       </header>
 
       {/* Full-Width 4/8 Split Workbench */}
-      <main className="w-full px-6 lg:px-12 xl:px-16 py-6 grid lg:grid-cols-12 gap-6 items-start">
+      <main className="w-full px-4 sm:px-6 lg:px-12 xl:px-16 py-6 grid lg:grid-cols-12 gap-6 items-start">
         {/* Left Rail (4 cols): Task Selector + Putty Contract Proof + Rejections */}
-        <aside className="lg:col-span-4 space-y-5">
+        <aside className="lg:col-span-4 min-w-0 space-y-5">
           <section className="rounded-2xl border border-white/10 bg-[#151920] overflow-hidden">
-            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2">
               <h2 className="font-display text-sm font-bold text-white">
                 Stage-6 Tasks ({run?.tasks.length ?? 0} / 5)
               </h2>
-              <span className="text-[11px] font-mono text-[#FACC15]">
+              <span className="text-[11px] font-mono text-[#FACC15] shrink-0">
                 0 manual edits
               </span>
             </div>
@@ -272,12 +283,12 @@ export default function WorkbenchPage() {
                 return (
                   <button
                     key={t.slug}
-                    onClick={() => setSelectedSlug(t.slug)}
+                    onClick={() => selectTask(t.slug)}
                     className={`w-full text-left px-4 py-3.5 transition-colors space-y-2 ${
                       selected ? "bg-[#FACC15]/12" : "hover:bg-white/5"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
                       <span
                         className={`font-mono text-xs font-semibold truncate ${
                           selected ? "text-[#FACC15]" : "text-white"
@@ -291,7 +302,7 @@ export default function WorkbenchPage() {
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex gap-1">
                         <GateBadge passed={t.gates["G1_nop"]?.passed} label="nop 0.0" />
                         <GateBadge passed={t.gates["G2_oracle"]?.passed} label="ora 1.0" />
@@ -311,15 +322,19 @@ export default function WorkbenchPage() {
                 Selected Task Proof
               </div>
               <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between bg-[#1D222B] text-[#F4F3EF] px-3 py-2 rounded-lg font-mono">
-                  <span className="text-rose-300 font-bold">nop = 0.0</span>
-                  <span className="text-[#E5E2DC]/80 truncate pl-2">
+                <div className="flex items-center justify-between gap-2 bg-[#1D222B] text-[#F4F3EF] px-3 py-2 rounded-lg font-mono">
+                  <span className="whitespace-nowrap shrink-0 text-rose-300 font-bold">
+                    nop = 0.0
+                  </span>
+                  <span className="text-[#E5E2DC]/80 truncate">
                     {selectedNop?.detail || "Feature fail, P2P pass"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between bg-[#1D222B] text-[#F4F3EF] px-3 py-2 rounded-lg font-mono">
-                  <span className="text-emerald-300 font-bold">oracle = 1.0</span>
-                  <span className="text-[#E5E2DC]/80 truncate pl-2">
+                <div className="flex items-center justify-between gap-2 bg-[#1D222B] text-[#F4F3EF] px-3 py-2 rounded-lg font-mono">
+                  <span className="whitespace-nowrap shrink-0 text-emerald-300 font-bold">
+                    oracle = 1.0
+                  </span>
+                  <span className="text-[#E5E2DC]/80 truncate">
                     {selectedOracle?.detail || "All tests pass"}
                   </span>
                 </div>
@@ -351,7 +366,7 @@ export default function WorkbenchPage() {
         </aside>
 
         {/* Right Main Pane (8 cols): 5-Tab Inspector */}
-        <section className="lg:col-span-8 rounded-2xl border border-white/10 bg-[#151920] overflow-hidden min-h-[640px]">
+        <section className="lg:col-span-8 min-w-0 rounded-2xl border border-white/10 bg-[#151920] overflow-hidden min-h-[640px]">
           {detail ? (
             <>
               <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
@@ -404,14 +419,14 @@ export default function WorkbenchPage() {
                         {detail.instruction_md}
                       </pre>
                     </div>
-                    <div className="space-y-3">
+                    <div className="space-y-3 min-w-0">
                       <div className="text-xs font-mono text-[#E5E2DC]/70">
                         task.toml & Dockerfile
                       </div>
-                      <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#E5E2DC] overflow-x-auto whitespace-pre-wrap max-h-[270px]">
+                      <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#E5E2DC] overflow-x-auto whitespace-pre-wrap break-words max-h-[270px]">
                         {detail.task_toml}
                       </pre>
-                      <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#E5E2DC]/75 overflow-x-auto whitespace-pre-wrap max-h-[270px]">
+                      <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#E5E2DC]/75 overflow-x-auto whitespace-pre-wrap break-words max-h-[270px]">
                         {detail.dockerfile}
                       </pre>
                     </div>
@@ -526,7 +541,8 @@ export default function WorkbenchPage() {
                         Run Harbor oracle
                       </button>
                       <a
-                        href={getTaskDownloadUrl(detail.slug)}
+                        href={getTaskDownloadUrl(detail.slug, Boolean(health?.live_backend))}
+                        download={`${detail.slug}.zip`}
                         className="px-4 py-2 rounded-lg bg-[#E5E2DC] hover:bg-white text-[#1D222B] font-mono text-xs font-semibold"
                       >
                         Download Harbor package (.zip)

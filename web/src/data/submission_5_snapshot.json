@@ -808,7 +808,7 @@
       {
         "slug": "file-permission-mode-validation",
         "title": "File Permission Mode Validation",
-        "bucket": "unknown",
+        "bucket": "validation_semantics",
         "summary": "",
         "valid": false,
         "hard_gates_passed": true,
@@ -2023,7 +2023,7 @@
     "file-permission-mode-validation": {
       "slug": "file-permission-mode-validation",
       "title": "File Permission Mode Validation",
-      "bucket": "unknown",
+      "bucket": "validation_semantics",
       "proposal": {},
       "instruction_md": "# Feature Specification: File Permission Mode Parameter Validation\n\n## Summary\nImplement an octal file permission mode parameter type (`FileMode`) in `src/click/types.py` for validating and parsing Unix-style permission bits.\n\n## Requirements\n\n1. **Add `FileMode` Class**: Implement a new parameter type class `FileMode` in `src/click/types.py` inheriting from `ParamType[int]` (or the appropriate base class).\n2. **Constructor Signature**: \n   - `__init__(self, mode: str | None = None)` or standard parameter type initialization if applicable, supporting parsing of octal strings.\n3. **Octal Parsing**: \n   - Parse input strings representing file modes in octal notation (e.g., `'755'`, `'0644'`, `'644'`) into their integer representations.\n4. **Range and Format Validation**: \n   - Validate that the parsed integer falls within valid Unix permission ranges (from `0` to `0o777`).\n   - Conform to expected permission bitmasks.\n5. **Error Handling**: \n   - Raise a `BadParameter` exception when invalid octal notation, non-integer characters, or out-of-range permission values are supplied.\n6. **Export/Public API**: \n   - Ensure `FileMode` is exposed appropriately as part of the public types API in `src/click/types.py` and imported where necessary.",
       "task_toml": "schema_version = \"1.4\"\nartifacts = []\n\n[task]\nname = \"innodata/file-permission-mode-validation\"\nversion = \"1.0.0\"\ndescription = \"Implement an octal file permission mode parameter type in `types.py` for validating unix-style permission bits.\"\nkeywords = [\"python\", \"click\", \"feature\", \"validation_semantics\"]\n\n[[task.authors]]\nname = \"Innodata Task Factory\"\n\n[metadata]\nrepository = \"https://github.com/pallets/click\"\nbase_commit = \"cf19179e8e2fd54c601378cec9e0d21bb12b6fb1\"\nlicense = \"BSD-3-Clause\"\ndifficulty = \"medium\"\ncategory = \"validation_semantics\"\ntags = [\"python\", \"click\", \"validation_semantics\"]\n\n[verifier]\ntimeout_sec = 600.0\nenvironment_mode = \"shared\"\ncollect = []\n\n[verifier.env]\n\n[agent]\ntimeout_sec = 600.0\n\n[environment]\nnetwork_mode = \"public\"\nbuild_timeout_sec = 600.0\nos = \"linux\"\nmcp_servers = []\n\n[environment.env]\n\n[solution.env]\n",

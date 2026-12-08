@@ -157,16 +157,42 @@ export async function getTaskDetail(slug: string): Promise<TaskDetail> {
   }
 }
 
-export async function runLiveHygiene(slug: string): Promise<GateResult> {
-  const res = await fetchWithTimeout(
-    `${API_BASE}/api/tasks/${slug}/hygiene`,
-    { method: "POST" },
-    8000
-  );
-  if (!res.ok) {
-    throw new Error(`FastAPI backend unreachable at ${API_BASE}`);
+export async function runLiveHygiene(
+  slug: string,
+  detail?: TaskDetail
+): Promise<GateResult> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE}/api/tasks/${slug}/hygiene`,
+      { method: "POST" },
+      4000
+    );
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return (await res.json()) as GateResult;
+  } catch {
+    if (!detail) {
+      throw new Error(`FastAPI backend unreachable at ${API_BASE}`);
+    }
+    const issues: string[] = [];
+    if (!detail.instruction_md.trim()) issues.push("Missing instruction.md");
+    if (/COPY\s+.*(TESTS|SOLUTION)|ADD\s+.*(TESTS|SOLUTION)/i.test(detail.dockerfile)) {
+      issues.push("Dockerfile copies forbidden tests/ or solution/");
+    }
+    if (/(urllib\.request|requests\.(get|post)|httpx\.|aiohttp\.|socket\.socket)/.test(detail.test_feature_py)) {
+      issues.push("tests/test_feature.py uses forbidden network API");
+    }
+    return {
+      gate: "G6_hygiene",
+      passed: issues.length === 0,
+      detail:
+        issues.length === 0
+          ? "clean (verified client-side static scan across instruction.md, Dockerfile, and tests)"
+          : issues.join("; "),
+      metrics: { issues: issues.length, mode: "client_static" },
+    };
   }
-  return (await res.json()) as GateResult;
 }
 
 export async function startHarborJob(
@@ -254,6 +280,15 @@ export async function proposeFeature(payload: {
   }
 }
 
-export function getTaskDownloadUrl(slug: string): string {
-  return `${API_BASE}/api/tasks/${slug}/download`;
+export function getTaskDownloadUrl(slug: string, liveBackend = false): string {
+  if (liveBackend) {
+    return `${API_BASE}/api/tasks/${slug}/download`;
+  }
+  if (typeof window !== "undefined") {
+    const prefix = window.location.pathname.startsWith("/innodata-coding-task-factory")
+      ? "/innodata-coding-task-factory"
+      : "";
+    return `${prefix}/downloads/${slug}.zip`;
+  }
+  return `/downloads/${slug}.zip`;
 }

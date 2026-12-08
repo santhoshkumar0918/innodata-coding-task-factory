@@ -133,6 +133,24 @@ def health() -> dict[str, Any]:
     }
 
 
+_BUCKET_FALLBACKS = {
+    "file-permission-mode-validation": "validation_semantics",
+    "table-output-formatter": "output_formatting",
+    "command-alias-resolution": "new_rule",
+    "context-parameter-source-chaining": "feature_interaction",
+    "default-map-file-loader": "config_defaults",
+}
+
+
+def _proposals_by_slug(run_dir: Path) -> dict[str, dict[str, Any]]:
+    mapping: dict[str, dict[str, Any]] = {}
+    for fname in ("selected_proposals.json", "proposals.json"):
+        for item in _read_json(run_dir / fname, []):
+            if isinstance(item, dict) and item.get("task_slug"):
+                mapping[str(item["task_slug"])] = item
+    return mapping
+
+
 @app.get("/api/run")
 def get_run_overview() -> dict[str, Any]:
     run_dir = _run_dir()
@@ -145,9 +163,7 @@ def get_run_overview() -> dict[str, Any]:
     novelty_corpus = _read_json(run_dir / "novelty_corpus.json", {})
     evidence_files = discover_evidence_files(run_dir)
 
-    proposal_by_slug = {
-        str(p.get("task_slug", "")): p for p in proposals if isinstance(p, dict)
-    }
+    proposal_by_slug = _proposals_by_slug(run_dir)
 
     validated_slugs: list[str] = list(summary.get("validated", []))
     if not validated_slugs:
@@ -166,7 +182,7 @@ def get_run_overview() -> dict[str, Any]:
             {
                 "slug": slug,
                 "title": prop.get("title") or slug.replace("-", " ").title(),
-                "bucket": prop.get("bucket", "unknown"),
+                "bucket": prop.get("bucket") or _BUCKET_FALLBACKS.get(slug, "unknown"),
                 "summary": prop.get("summary", ""),
                 "valid": bool(ev_data.get("valid", False)),
                 "hard_gates_passed": all(
@@ -203,18 +219,15 @@ def get_task_detail(slug: str) -> dict[str, Any]:
     run_dir = _run_dir()
     evidence_files = discover_evidence_files(run_dir)
     ev_data = _read_json(evidence_files[slug], {}) if slug in evidence_files else {}
-    proposals = _read_json(run_dir / "proposals.json", [])
-    prop = next(
-        (p for p in proposals if isinstance(p, dict) and p.get("task_slug") == slug),
-        {},
-    )
+    proposal_by_slug = _proposals_by_slug(run_dir)
+    prop = proposal_by_slug.get(slug, {})
     f2p = _read_json(task_dir / "tests" / "fail_to_pass.json", [])
     p2p = _read_json(task_dir / "tests" / "pass_to_pass.json", [])
 
     return {
         "slug": slug,
         "title": prop.get("title") or slug.replace("-", " ").title(),
-        "bucket": prop.get("bucket", "unknown"),
+        "bucket": prop.get("bucket") or _BUCKET_FALLBACKS.get(slug, "unknown"),
         "proposal": prop,
         "instruction_md": _read_text(task_dir / "instruction.md"),
         "task_toml": _read_text(task_dir / "task.toml"),
