@@ -899,22 +899,42 @@ export default function WorkbenchPage() {
                   {TAB_LIST.map((t) => {
                     const isRunner = t.key === "runner";
                     const active = tab === t.key;
+                    const isDockerRunning = Boolean(
+                      harborJob && ["queued", "running"].includes(harborJob.status)
+                    );
+                    const highlightInspect =
+                      isDockerRunning &&
+                      tab === "runner" &&
+                      (t.key === "spec" || t.key === "diff" || t.key === "gates");
+                    const highlightRunnerBadge = isDockerRunning && tab !== "runner" && isRunner;
+
                     return (
                       <button
                         key={t.key}
                         role="tab"
                         aria-selected={active}
                         onClick={() => setTab(t.key)}
-                        className={`px-3 py-1.5 rounded-md text-xs font-mono transition-all focus:outline-none focus:ring-2 focus:ring-[#FACC15] ${
+                        className={`px-3 py-1.5 rounded-md text-xs font-mono transition-all focus:outline-none focus:ring-2 focus:ring-[#FACC15] flex items-center gap-1.5 ${
                           active
                             ? "bg-[#FACC15] text-[#1D222B] font-bold shadow-sm"
+                            : highlightInspect
+                            ? "bg-[#FACC15]/15 text-[#FACC15] border border-[#FACC15]/75 ring-1 ring-[#FACC15]/40 hover:bg-[#FACC15]/25 font-semibold animate-pulse"
                             : isRunner
                             ? "bg-[#FACC15]/15 text-[#FACC15] border border-[#FACC15]/50 hover:bg-[#FACC15]/25 font-semibold"
                             : "bg-[#1D222B] text-[#E5E2DC] border border-white/10 hover:border-[#FACC15]/50"
                         }`}
                       >
-                        <span className="opacity-65 mr-1">{t.num}.</span>
-                        {t.label}
+                        <span className="opacity-65">{t.num}.</span>
+                        <span>{t.label}</span>
+                        {highlightInspect && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#FACC15] shrink-0" />
+                        )}
+                        {highlightRunnerBadge && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#FACC15]/20 text-[10px] text-[#FACC15]">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#FACC15] animate-ping" />
+                            {harborElapsed}s
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -1343,6 +1363,33 @@ export default function WorkbenchPage() {
                                         </div>
                                       );
                                     })}
+                                  </div>
+
+                                  <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+                                    <span className="text-[#E5E2DC]/80">
+                                      <span className="text-[#FACC15] font-bold">Explore while Docker runs:</span>{" "}
+                                      Review the task spec, patch diff, or gates without pausing execution —
+                                    </span>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      <button
+                                        onClick={() => setTab("spec")}
+                                        className="px-2.5 py-1 rounded bg-[#FACC15]/15 hover:bg-[#FACC15]/25 border border-[#FACC15]/50 text-[#FACC15] font-semibold transition-colors"
+                                      >
+                                        1. Spec →
+                                      </button>
+                                      <button
+                                        onClick={() => setTab("diff")}
+                                        className="px-2.5 py-1 rounded bg-[#FACC15]/15 hover:bg-[#FACC15]/25 border border-[#FACC15]/50 text-[#FACC15] font-semibold transition-colors"
+                                      >
+                                        2. Patch Diff →
+                                      </button>
+                                      <button
+                                        onClick={() => setTab("gates")}
+                                        className="px-2.5 py-1 rounded bg-[#FACC15]/15 hover:bg-[#FACC15]/25 border border-[#FACC15]/50 text-[#FACC15] font-semibold transition-colors"
+                                      >
+                                        3. Gates &amp; Heatmap →
+                                      </button>
+                                    </div>
                                   </div>
                                 </div>
                               )}
