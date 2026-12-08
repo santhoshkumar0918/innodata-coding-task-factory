@@ -2,8 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import logo from "@/assets/f2p-icon.png";
+import { BenchmarkHeatmapMatrix } from "@/components/VisualCharts";
+import { getHealth, HealthStatus, SNAPSHOT_RUN } from "@/lib/api";
 
 const VIDEOS = [
   {
@@ -125,12 +128,19 @@ const WINNING_TASKS = [
 ];
 
 export default function LandingPage() {
+  const router = useRouter();
   const [activeVideoIdx, setActiveVideoIdx] = useState(0);
   const [theaterOpen, setTheaterOpen] = useState(false);
   const [activeStage, setActiveStage] = useState(3); // Default to Stage 04 AST Mutant Simulator!
   const [mutantInjected, setMutantInjected] = useState(false);
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [cliCopied, setCliCopied] = useState(false);
 
   const activeVideo = VIDEOS[activeVideoIdx];
+
+  useEffect(() => {
+    getHealth().then(setHealth).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!theaterOpen) return;
@@ -230,16 +240,20 @@ export default function LandingPage() {
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <Link
-                    href="/workbench"
-                    className="px-6 py-3.5 rounded-xl bg-[#FACC15] hover:bg-[#FDE047] text-[#1D222B] font-bold text-sm sm:text-base transition-all shadow-lg shadow-black/25"
+                    href="/workbench?tour=1"
+                    className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#FACC15] hover:bg-[#FDE047] text-[#1D222B] font-bold text-sm sm:text-base transition-all shadow-lg shadow-black/25"
                   >
-                    Launch Live Workbench →
+                    <span className="relative flex h-2.5 w-2.5 shrink-0">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#1D222B] opacity-55" />
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#1D222B]" />
+                    </span>
+                    <span>▶ Start 30s Judge Tour</span>
                   </Link>
                   <Link
-                    href="/workbench?tour=1"
-                    className="px-5 py-3.5 rounded-xl border-2 border-[#FACC15]/70 bg-[#FACC15]/10 hover:bg-[#FACC15]/20 text-[#FACC15] font-semibold text-sm sm:text-base transition-all"
+                    href="/workbench"
+                    className="px-5 py-3.5 rounded-xl bg-[#E5E2DC] hover:bg-white text-[#1D222B] font-semibold text-sm sm:text-base transition-all"
                   >
-                    ▶ 30s Judge Tour
+                    Launch Workbench →
                   </Link>
                 </div>
               </div>
@@ -359,10 +373,19 @@ export default function LandingPage() {
                 With solve.sh patch: 100% feature + regression tests pass
               </span>
             </div>
-            <div className="flex items-center justify-between gap-3 md:pl-2">
-              <span className="text-[#FACC15]">
-                G3 7-Op AST Mutation: 33%–80% (avg 63%)
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3 md:pl-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {health?.live_backend && health?.docker_available ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 font-bold">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    Azure Docker Live (&lt;25s)
+                  </span>
+                ) : (
+                  <span className="text-[#FACC15]">
+                    G3 7-Op AST Mutation: 33%–80% (avg 63%)
+                  </span>
+                )}
+              </div>
               <Link
                 href="/workbench"
                 className="whitespace-nowrap text-white underline underline-offset-4 hover:text-[#FACC15]"
@@ -667,6 +690,12 @@ export default function LandingPage() {
             </Link>
           </div>
 
+          <BenchmarkHeatmapMatrix
+            tasks={SNAPSHOT_RUN.tasks}
+            selectedSlug=""
+            onSelect={(slug) => router.push(`/workbench?task=${slug}`)}
+          />
+
           <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {WINNING_TASKS.map((t) => (
               <Link
@@ -719,6 +748,31 @@ export default function LandingPage() {
                 </div>
               </Link>
             ))}
+          </div>
+
+          <div className="rounded-xl bg-[#151920] border border-white/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-mono">
+            <div className="min-w-0 space-y-1">
+              <div className="text-[#FACC15] font-bold">
+                REPRODUCE INDEPENDENTLY · HARBOR 0.25.X CLI (LINUX X86_64)
+              </div>
+              <code className="block text-[#E5E2DC] overflow-x-auto whitespace-nowrap">
+                harbor run -p runs/submission_5/tasks/default-map-file-loader -a oracle -k 1 -o runs/val_oracle --no-delete -y
+              </code>
+            </div>
+            <button
+              onClick={() => {
+                navigator.clipboard
+                  ?.writeText(
+                    "harbor run -p runs/submission_5/tasks/default-map-file-loader -a oracle -k 1 -o runs/val_oracle --no-delete -y"
+                  )
+                  .catch(() => {});
+                setCliCopied(true);
+                setTimeout(() => setCliCopied(false), 1800);
+              }}
+              className="shrink-0 px-3.5 py-2 rounded-lg bg-[#1D222B] hover:border-[#FACC15] border border-white/20 text-[#FACC15] font-bold"
+            >
+              {cliCopied ? "✓ Copied CLI" : "Copy CLI Command"}
+            </button>
           </div>
         </section>
       </main>
