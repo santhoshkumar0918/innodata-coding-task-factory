@@ -8,8 +8,20 @@ import logo from "@/assets/f2p-icon.png";
 
 const VIDEOS = [
   {
+    id: "9a-DYjItfe8",
+    label: "Live Prototype Demo",
+    duration: "New",
+    title: "fail2pass — Coding Task Factory (Live Prototype Demo)",
+    summary:
+      "Updated product walkthrough and live demonstration of the Coding Task Factory.",
+    highlights: [
+      "00:00 — Overview & live deployed prototype",
+      "01:00 — Harbor 0.25 task inspection & gate verification",
+    ],
+  },
+  {
     id: "vYbDPzs2Ujk",
-    label: "Live Pipeline & Harbor Demo",
+    label: "Pipeline & Harbor Run",
     duration: "4:12",
     title: "fail2pass — Coding Task Factory Live Demo",
     summary:
@@ -22,7 +34,7 @@ const VIDEOS = [
   },
   {
     id: "k1UHbKVKVLA",
-    label: "Pitch Deck Walkthrough",
+    label: "Pitch Deck",
     duration: "2:14",
     title: "fail2pass — Track 1 Coding Task Factory | Pitch Deck Walkthrough",
     summary:
