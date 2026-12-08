@@ -48,3 +48,6 @@ jobs/
 *.pptx
 *.potx
 ~$*.pptx
+
+# Run deliverables shared as archives (can contain raw LLM prompts; never commit)
+*.zip

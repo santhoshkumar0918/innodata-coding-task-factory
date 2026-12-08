@@ -131,3 +131,34 @@ jobs:
           asyncio.run(main())
           PY
           docker logs viewer | tail -n 5
+
+  web:
+    name: web app (build + static export)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Regular build (what Vercel runs)
+        run: npm run build
+
+      - name: Static export for GitHub Pages
+        env:
+          STATIC_EXPORT: "1"
+          PAGES_BASE_PATH: /innodata-coding-task-factory
+        run: |
+          npm run build
+          test -f out/index.html
+          test -f out/workbench/index.html
+          grep -q 'href="/innodata-coding-task-factory/workbench/' out/index.html
