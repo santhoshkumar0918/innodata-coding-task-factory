@@ -432,3 +432,22 @@ def test_tui_prefers_full_val_evidence(tmp_path: Path) -> None:
     by_slug = {t.slug: t for t in snap.tasks}
     assert by_slug["group-command-alias-interaction"].valid is True
     assert by_slug["group-command-alias-interaction"].gates["G3_mutation"].metrics["score"] == 0.95
+
+
+def test_verdict_banner_does_not_claim_all_gates_passed_when_a_scored_gate_failed() -> None:
+    from task_factory.tui import GateSummary, TaskCard, _verdict_banner
+
+    def card(g3_passed: bool) -> TaskCard:
+        gates = {
+            "G1_nop": GateSummary("G1_nop", True, "ok"),
+            "G3_mutation": GateSummary("G3_mutation", g3_passed, "10/15"),
+        }
+        return TaskCard(
+            slug="t", title="t", bucket="new_rule", summary="", target_files=[], new_symbols=[], requirements=[],
+            has_instruction=True, has_tests=True, has_solution=True, instruction_md="", patch_diff="",
+            feature_test_code="", f2p_count=1, gates=gates, valid=True,
+        )
+
+    assert "all 2 gates passed" in _verdict_banner(card(True)).plain
+    partial = _verdict_banner(card(False)).plain
+    assert "1/2 gates passed" in partial and "scored diagnostics" in partial and "all 2" not in partial
