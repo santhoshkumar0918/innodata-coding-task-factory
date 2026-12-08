@@ -1,24 +1,43 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0a0d10;
-  --foreground: #e2e8f0;
+  --bg-canvas: #0b1117;
+  --bg-panel: #111923;
+  --bg-inset: #080d12;
+  --border-hair: #223042;
+  --ink-primary: #f1f5f9;
+  --accent-signal: #38bdf8;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--bg-canvas);
+  --color-foreground: var(--ink-primary);
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(
+    rgba(56, 189, 248, 0.06) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+  color: var(--ink-primary);
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
 }
 
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+}
+
 pre,
-code {
+code,
+.font-mono {
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
 }
