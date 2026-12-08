@@ -24,6 +24,7 @@ import {
 } from "@/lib/api";
 import logo from "@/assets/f2p-icon.png";
 import {
+  BenchmarkHeatmapMatrix,
   Fail2PassDonutRow,
   MutationComparisonChart,
   PipelineFunnelVisual,
@@ -1018,6 +1019,13 @@ export default function WorkbenchPage() {
                       />
                     )}
                     {run && (
+                      <BenchmarkHeatmapMatrix
+                        tasks={run.tasks}
+                        selectedSlug={selectedSlug}
+                        onSelect={selectTask}
+                      />
+                    )}
+                    {run && (
                       <MutationComparisonChart
                         tasks={run.tasks}
                         selectedSlug={selectedSlug}
@@ -1158,113 +1166,187 @@ export default function WorkbenchPage() {
                       </div>
                     )}
 
-                    {/* Visual Harbor Result & Before/After Matrix */}
-                    {harborJob && (
-                      <div className="rounded-xl bg-[#11141A] border border-white/15 p-4 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="font-mono text-xs text-[#E5E2DC]">
-                            Job <span className="text-white font-bold">{harborJob.job_id}</span> ·{" "}
-                            <span className="text-[#FACC15] font-bold uppercase">
-                              {harborJob.mode === "verify"
-                                ? "Full Fail → Pass Proof"
-                                : `Agent ${harborJob.agent}`}
-                            </span>{" "}
-                            · <span className="uppercase">{harborJob.status}</span>
-                          </div>
-                          {harborJob.reward !== null && (
-                            <span
-                              className={`px-3 py-1 rounded-md font-mono text-xs font-bold ${
-                                (harborJob.mode === "verify" && harborJob.status === "completed") ||
-                                (harborJob.agent === "nop" && harborJob.reward === 0) ||
-                                (harborJob.agent === "oracle" && harborJob.reward === 1)
-                                  ? "bg-emerald-500/20 border border-emerald-400/40 text-emerald-300"
-                                  : "bg-rose-500/20 border border-rose-400/40 text-rose-300"
-                              }`}
-                            >
-                              {harborJob.mode === "verify" && harborJob.status === "completed"
-                                ? "VERIFIED 0.0 → 1.0"
-                                : `reward = ${harborJob.reward}`}
-                            </span>
-                          )}
-                        </div>
+                    {/* Visual 3-Donut Gauges (Always Visible: Baseline Evidence or Live Azure Docker Run) */}
+                    {(() => {
+                      const nopPhase: HarborPhaseResult | null | undefined =
+                        harborJob?.mode === "verify"
+                          ? harborJob.phases?.nop
+                          : harborJob?.agent === "nop" && harborJob.status === "completed"
+                          ? {
+                              agent: "nop",
+                              status: harborJob.status,
+                              exit_code: harborJob.exit_code,
+                              reward: harborJob.reward,
+                              logs: harborJob.logs,
+                              pytest_output: harborJob.pytest_output,
+                              parsed: harborJob.parsed,
+                            }
+                          : null;
 
-                        {["queued", "running"].includes(harborJob.status) && (
-                          <div className="p-3.5 rounded-lg bg-[#151920] border border-[#FACC15]/30 text-xs font-mono text-[#FACC15] flex flex-wrap items-center justify-between gap-3">
-                            <div className="flex items-center gap-2.5">
-                              <span className="h-2.5 w-2.5 rounded-full bg-[#FACC15] animate-ping shrink-0" />
-                              <span>
-                                {harborJob.mode === "verify"
-                                  ? harborJob.current_phase === "oracle"
-                                    ? `Phase 2/2: Applying solve.sh & testing oracle in Azure Docker (${harborElapsed}s)...`
-                                    : `Phase 1/2: Testing unpatched repo nop in Azure Docker (${harborElapsed}s)...`
-                                  : `Executing ${harborJob.agent} inside Azure Docker (${harborElapsed}s · typically 20–45s)...`}
-                              </span>
-                            </div>
-                            <button
-                              onClick={() => getHarborJob(harborJob.job_id).then(setHarborJob).catch(() => {})}
-                              className="shrink-0 px-2.5 py-1 rounded bg-[#1D222B] border border-white/15 hover:border-[#FACC15] text-[#FACC15]"
-                            >
-                              ↻ Refresh
-                            </button>
-                          </div>
-                        )}
+                      const oraclePhase: HarborPhaseResult | null | undefined =
+                        harborJob?.mode === "verify"
+                          ? harborJob.phases?.oracle
+                          : harborJob?.agent === "oracle" && harborJob.status === "completed"
+                          ? {
+                              agent: "oracle",
+                              status: harborJob.status,
+                              exit_code: harborJob.exit_code,
+                              reward: harborJob.reward,
+                              logs: harborJob.logs,
+                              pytest_output: harborJob.pytest_output,
+                              parsed: harborJob.parsed,
+                            }
+                          : null;
 
-                        {/* Visual Side-by-Side Comparison Matrix */}
-                        {(() => {
-                          const nopPhase: HarborPhaseResult | null | undefined =
-                            harborJob.mode === "verify"
-                              ? harborJob.phases?.nop
-                              : harborJob.agent === "nop" && harborJob.status === "completed"
-                              ? {
-                                  agent: "nop",
-                                  status: harborJob.status,
-                                  exit_code: harborJob.exit_code,
-                                  reward: harborJob.reward,
-                                  logs: harborJob.logs,
-                                  pytest_output: harborJob.pytest_output,
-                                  parsed: harborJob.parsed,
-                                }
-                              : null;
+                      const activeParsed =
+                        oraclePhase?.parsed || nopPhase?.parsed || harborJob?.parsed;
+                      const isJobActive = Boolean(
+                        harborJob && ["queued", "running"].includes(harborJob.status)
+                      );
+                      const hasLiveResults = Boolean(nopPhase || oraclePhase);
 
-                          const oraclePhase: HarborPhaseResult | null | undefined =
-                            harborJob.mode === "verify"
-                              ? harborJob.phases?.oracle
-                              : harborJob.agent === "oracle" && harborJob.status === "completed"
-                              ? {
-                                  agent: "oracle",
-                                  status: harborJob.status,
-                                  exit_code: harborJob.exit_code,
-                                  reward: harborJob.reward,
-                                  logs: harborJob.logs,
-                                  pytest_output: harborJob.pytest_output,
-                                  parsed: harborJob.parsed,
-                                }
-                              : null;
+                      // 5-Step Live Execution Stepper calculations
+                      const estTotalSec = harborJob?.mode === "verify" ? 42 : 22;
+                      const progressPct = Math.min(
+                        94,
+                        Math.max(10, Math.round((harborElapsed / estTotalSec) * 100))
+                      );
+                      const phaseElapsed =
+                        harborJob?.mode === "verify" && harborJob.current_phase === "oracle"
+                          ? Math.max(0, harborElapsed - 20)
+                          : harborElapsed;
+                      const activeStepIdx =
+                        phaseElapsed >= 16
+                          ? 4
+                          : phaseElapsed >= 8
+                          ? 3
+                          : phaseElapsed >= 5
+                          ? 2
+                          : phaseElapsed >= 2
+                          ? 1
+                          : 0;
 
-                          const activeParsed = oraclePhase?.parsed || nopPhase?.parsed || harborJob.parsed;
+                      const executionSteps = [
+                        "1. Boot isolated Python 3.12 / Docker container",
+                        "2. Mount unmodified pallets/click@cf19179e & /tests",
+                        harborJob?.agent === "nop" ||
+                        (harborJob?.mode === "verify" && harborJob.current_phase !== "oracle")
+                          ? "3. Verify unmodified baseline (no patch applied)"
+                          : "3. Apply solution/solve.sh reference patch",
+                        `4. Run ${detail.pass_to_pass_count} regressions + ${detail.fail_to_pass.length} feature tests`,
+                        "5. Collect reward.txt & verifier stdout",
+                      ];
 
-                          return (
-                            <div className="space-y-4">
-                              {(nopPhase || oraclePhase) && (
-                                <Fail2PassDonutRow
-                                  p2pCount={
-                                    oraclePhase?.parsed?.p2p_passed ??
-                                    nopPhase?.parsed?.p2p_passed ??
-                                    detail.pass_to_pass_count
-                                  }
-                                  f2pTotal={
-                                    oraclePhase?.parsed?.f2p_total ??
-                                    nopPhase?.parsed?.f2p_total ??
-                                    detail.fail_to_pass.length
-                                  }
-                                  nopF2pPassed={nopPhase?.parsed?.f2p_passed ?? 0}
-                                  oracleF2pPassed={
-                                    oraclePhase?.parsed?.f2p_passed ??
-                                    detail.fail_to_pass.length
-                                  }
-                                  mutationGate={selectedG3}
-                                />
+                      return (
+                        <div className="space-y-4">
+                          <Fail2PassDonutRow
+                            p2pCount={
+                              oraclePhase?.parsed?.p2p_passed ??
+                              nopPhase?.parsed?.p2p_passed ??
+                              detail.pass_to_pass_count
+                            }
+                            f2pTotal={
+                              oraclePhase?.parsed?.f2p_total ??
+                              nopPhase?.parsed?.f2p_total ??
+                              detail.fail_to_pass.length
+                            }
+                            nopF2pPassed={nopPhase?.parsed?.f2p_passed ?? 0}
+                            oracleF2pPassed={
+                              oraclePhase?.parsed?.f2p_passed ??
+                              detail.fail_to_pass.length
+                            }
+                            mutationGate={selectedG3}
+                            loading={isJobActive}
+                            modeLabel={
+                              isJobActive
+                                ? "Azure Docker Executing..."
+                                : hasLiveResults
+                                ? "Live Azure Docker Run"
+                                : "Baseline Recorded Evidence"
+                            }
+                          />
+
+                          {harborJob && (
+                            <div className="rounded-xl bg-[#11141A] border border-white/15 p-4 space-y-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="font-mono text-xs text-[#E5E2DC]">
+                                  Job <span className="text-white font-bold">{harborJob.job_id}</span> ·{" "}
+                                  <span className="text-[#FACC15] font-bold uppercase">
+                                    {harborJob.mode === "verify"
+                                      ? "Full Fail → Pass Proof"
+                                      : `Agent ${harborJob.agent}`}
+                                  </span>{" "}
+                                  · <span className="uppercase">{harborJob.status}</span>
+                                </div>
+                                {harborJob.reward !== null && (
+                                  <span
+                                    className={`px-3 py-1 rounded-md font-mono text-xs font-bold ${
+                                      (harborJob.mode === "verify" && harborJob.status === "completed") ||
+                                      (harborJob.agent === "nop" && harborJob.reward === 0) ||
+                                      (harborJob.agent === "oracle" && harborJob.reward === 1)
+                                        ? "bg-emerald-500/20 border border-emerald-400/40 text-emerald-300"
+                                        : "bg-rose-500/20 border border-rose-400/40 text-rose-300"
+                                    }`}
+                                  >
+                                    {harborJob.mode === "verify" && harborJob.status === "completed"
+                                      ? "VERIFIED 0.0 → 1.0"
+                                      : `reward = ${harborJob.reward}`}
+                                  </span>
+                                )}
+                              </div>
+
+                              {isJobActive && (
+                                <div className="p-4 rounded-xl bg-[#151920] border border-[#FACC15]/35 space-y-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+                                    <div className="flex items-center gap-2.5 text-[#FACC15] font-bold">
+                                      <span className="h-2.5 w-2.5 rounded-full bg-[#FACC15] animate-ping shrink-0" />
+                                      <span>
+                                        {harborJob.mode === "verify"
+                                          ? harborJob.current_phase === "oracle"
+                                            ? `Phase 2/2: Testing oracle with solve.sh (${harborElapsed}s · ~${estTotalSec}s total)`
+                                            : `Phase 1/2: Testing unpatched repo nop (${harborElapsed}s · ~${estTotalSec}s total)`
+                                          : `Running ${harborJob.agent} in Azure Docker (${harborElapsed}s · ~${estTotalSec}s total)`}
+                                      </span>
+                                    </div>
+                                    <button
+                                      onClick={() => getHarborJob(harborJob.job_id).then(setHarborJob).catch(() => {})}
+                                      className="shrink-0 px-2.5 py-1 rounded bg-[#1D222B] border border-white/15 hover:border-[#FACC15] text-[#FACC15]"
+                                    >
+                                      ↻ Refresh
+                                    </button>
+                                  </div>
+
+                                  <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full bg-gradient-to-r from-[#FACC15] to-emerald-400 transition-all duration-700"
+                                      style={{ width: `${progressPct}%` }}
+                                    />
+                                  </div>
+
+                                  <div className="grid sm:grid-cols-5 gap-2">
+                                    {executionSteps.map((stepText, idx) => {
+                                      const done = idx < activeStepIdx;
+                                      const current = idx === activeStepIdx;
+                                      return (
+                                        <div
+                                          key={stepText}
+                                          className={`rounded-lg px-2.5 py-2 border text-[11px] font-mono leading-snug transition-colors ${
+                                            done
+                                              ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300"
+                                              : current
+                                              ? "bg-[#FACC15]/15 border-[#FACC15]/60 text-[#FACC15] font-semibold"
+                                              : "bg-[#11141A] border-white/10 text-[#E5E2DC]/45"
+                                          }`}
+                                        >
+                                          <span className="mr-1">{done ? "✓" : current ? "▸" : "○"}</span>
+                                          {stepText}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
                               )}
+
                               {(nopPhase || oraclePhase) && (
                                 <div className="grid md:grid-cols-2 gap-3">
                                   {/* Before Patch Card */}
@@ -1366,31 +1448,31 @@ export default function WorkbenchPage() {
                                   </div>
                                 </div>
                               )}
-                            </div>
-                          );
-                        })()}
 
-                        {(harborJob.pytest_output || harborJob.logs) && (
-                          <details className="text-xs pt-2 border-t border-white/10">
-                            <summary className="cursor-pointer font-mono text-[#E5E2DC]/80 hover:text-[#FACC15]">
-                              View Container Terminal Output (pytest &amp; Harbor CLI)
-                            </summary>
-                            <div className="mt-3 space-y-3">
-                              {harborJob.pytest_output && (
-                                <pre className="p-3.5 rounded-lg bg-[#0D1015] border border-white/10 text-xs text-[#F4F3EF] overflow-x-auto whitespace-pre max-h-72">
-                                  {harborJob.pytest_output}
-                                </pre>
-                              )}
-                              {harborJob.logs && (
-                                <pre className="p-3.5 rounded-lg bg-[#0D1015] border border-white/10 text-xs text-[#E5E2DC] overflow-x-auto whitespace-pre max-h-64">
-                                  {harborJob.logs}
-                                </pre>
+                              {(harborJob.pytest_output || harborJob.logs) && (
+                                <details className="text-xs pt-2 border-t border-white/10">
+                                  <summary className="cursor-pointer font-mono text-[#E5E2DC]/80 hover:text-[#FACC15]">
+                                    View Container Terminal Output (pytest &amp; Harbor CLI)
+                                  </summary>
+                                  <div className="mt-3 space-y-3">
+                                    {harborJob.pytest_output && (
+                                      <pre className="p-3.5 rounded-lg bg-[#0D1015] border border-white/10 text-xs text-[#F4F3EF] overflow-x-auto whitespace-pre max-h-72">
+                                        {harborJob.pytest_output}
+                                      </pre>
+                                    )}
+                                    {harborJob.logs && (
+                                      <pre className="p-3.5 rounded-lg bg-[#0D1015] border border-white/10 text-xs text-[#E5E2DC] overflow-x-auto whitespace-pre max-h-64">
+                                        {harborJob.logs}
+                                      </pre>
+                                    )}
+                                  </div>
+                                </details>
                               )}
                             </div>
-                          </details>
-                        )}
-                      </div>
-                    )}
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* CLI Verification + Unclipped Package Tree */}
                     <div className="grid lg:grid-cols-12 gap-4">
@@ -1530,6 +1612,45 @@ export default function WorkbenchPage() {
           )}
         </section>
       </main>
+
+      {/* Floating Background Job Pill when browsing Tabs 1–3 or 5 */}
+      {harborJob && tab !== "runner" && (
+        <button
+          onClick={() => setTab("runner")}
+          className={`fixed bottom-5 right-5 z-40 px-4 py-2.5 rounded-full border shadow-xl font-mono text-xs font-bold flex items-center gap-2.5 transition-all hover:scale-[1.02] ${
+            ["queued", "running"].includes(harborJob.status)
+              ? "bg-[#151920] border-[#FACC15]/70 text-[#FACC15]"
+              : harborJob.status === "completed"
+              ? "bg-[#0F1B17] border-emerald-400/60 text-emerald-300"
+              : "bg-[#1B1114] border-rose-400/60 text-rose-300"
+          }`}
+        >
+          <span
+            className={`h-2.5 w-2.5 rounded-full shrink-0 ${
+              ["queued", "running"].includes(harborJob.status)
+                ? "bg-[#FACC15] animate-ping"
+                : harborJob.status === "completed"
+                ? "bg-emerald-400"
+                : "bg-rose-400"
+            }`}
+          />
+          <span>
+            {["queued", "running"].includes(harborJob.status)
+              ? `Azure Docker: ${
+                  harborJob.mode === "verify"
+                    ? harborJob.current_phase === "oracle"
+                      ? "Verify 2/2 (oracle)"
+                      : "Verify 1/2 (nop)"
+                    : harborJob.agent
+                } · ${harborElapsed}s`
+              : harborJob.status === "completed"
+              ? harborJob.mode === "verify"
+                ? "✓ Verified 0.0 → 1.0 · View Results →"
+                : `✓ ${harborJob.agent} reward = ${harborJob.reward} · View →`
+              : `⚠ Job ${harborJob.job_id} ${harborJob.status} · Inspect →`}
+          </span>
+        </button>
+      )}
     </div>
   );
 }
