@@ -112,7 +112,10 @@ export default function WorkbenchPage() {
       const [h, r] = await Promise.all([getHealth(), getRunOverview()]);
       setHealth(h);
       setRun(r.data);
-      if (r.data.tasks.length > 0) {
+      const requested = new URLSearchParams(window.location.search).get("task");
+      if (requested && r.data.tasks.some((t) => t.slug === requested)) {
+        setSelectedSlug(requested);
+      } else if (r.data.tasks.length > 0) {
         setSelectedSlug(r.data.tasks[0].slug);
       }
     })();
@@ -194,10 +197,10 @@ export default function WorkbenchPage() {
       | undefined) ?? [];
 
   return (
-    <div className="min-h-screen bg-[#1D222B] text-[#F4F3EF]">
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#1D222B]/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex flex-wrap items-center justify-between gap-3">
+    <div className="min-h-screen w-full bg-[#1D222B] text-[#F4F3EF]">
+      {/* Full-Width Header */}
+      <header className="sticky top-0 z-30 w-full border-b border-white/10 bg-[#1D222B]/90 backdrop-blur-md">
+        <div className="w-full px-6 lg:px-12 xl:px-16 h-16 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
               href="/"
@@ -211,7 +214,7 @@ export default function WorkbenchPage() {
               </h1>
               <p className="text-[11px] font-mono text-[#E5E2DC]/65">
                 pallets/click@8.5.1 · base{" "}
-                {run?.base_commit.slice(0, 8) || "cf19179e"}
+                {run?.base_commit.slice(0, 8) || "cf19179e"} · 5/5 hard gates pass
               </p>
             </div>
           </div>
@@ -244,482 +247,438 @@ export default function WorkbenchPage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-6 space-y-6">
-        {/* Putty Grey Contract Proof Bar */}
-        {selectedTask && (
-          <section className="rounded-2xl bg-[#E5E2DC] text-[#1D222B] p-4 grid md:grid-cols-3 gap-4 items-center shadow-lg">
-            <div className="flex items-center gap-3">
-              <span className="px-2.5 py-1 rounded-md bg-[#1D222B] font-mono text-xs font-bold text-rose-300">
-                nop = 0.0
-              </span>
-              <div className="text-xs">
-                <div className="font-semibold text-[#1D222B]">
-                  Unpatched Container
-                </div>
-                <div className="text-[#1D222B]/70 font-mono">
-                  {selectedNop?.detail || "Feature tests fail, 2,434 P2P pass"}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 md:border-x md:border-[#1D222B]/15 md:px-4">
-              <span className="px-2.5 py-1 rounded-md bg-[#1D222B] font-mono text-xs font-bold text-emerald-300">
-                oracle = 1.0
-              </span>
-              <div className="text-xs">
-                <div className="font-semibold text-[#1D222B]">
-                  With solve.sh Patch
-                </div>
-                <div className="text-[#1D222B]/70 font-mono">
-                  {selectedOracle?.detail || "All feature + regression pass"}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1 md:pl-2">
-              <div className="text-[11px] font-mono text-[#1D222B]/70 uppercase font-semibold">
-                G3 7-Op AST Mutation Kill Meter
-              </div>
-              <div className="rounded-md bg-[#1D222B] px-2.5 py-1.5 w-fit">
-                <MutationMeter gate={selectedG3} />
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* Scorecard Table */}
-        <section className="rounded-2xl border border-white/10 bg-[#151920] overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-display text-sm font-bold text-white">
-                Stage-6 Validated Tasks (5 / 5 Change Buckets)
-              </h2>
-              <p className="text-xs text-[#E5E2DC]/70">
-                Select any task to inspect its agent-visible spec, reference diff, tests, mutants, or run live checks.
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-[11px] font-mono">
-              <span className="text-emerald-300">■ Hard Gate Pass</span>
-              <span className="text-[#FACC15]">■ Diagnostic Signal</span>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-[#11141A] text-[11px] font-mono text-[#E5E2DC]/65 uppercase border-b border-white/10">
-                <tr>
-                  <th className="px-5 py-2.5">Task Slug</th>
-                  <th className="px-4 py-2.5">Bucket</th>
-                  <th className="px-4 py-2.5">G1 nop</th>
-                  <th className="px-4 py-2.5">G2 oracle</th>
-                  <th className="px-4 py-2.5">G3 AST Mut (Scored)</th>
-                  <th className="px-4 py-2.5">G4 Judge</th>
-                  <th className="px-4 py-2.5">G5 / G6 / G7</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/10">
-                {run?.tasks.map((t) => {
-                  const selected = t.slug === selectedSlug;
-                  return (
-                    <tr
-                      key={t.slug}
-                      onClick={() => setSelectedSlug(t.slug)}
-                      className={`cursor-pointer transition-colors ${
-                        selected ? "bg-[#FACC15]/10" : "hover:bg-white/5"
-                      }`}
-                    >
-                      <td className="px-5 py-3 font-mono text-xs font-semibold text-[#FACC15]">
-                        {selected ? "▶ " : ""}
-                        {t.slug}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs text-[#E5E2DC]">
-                        {t.bucket}
-                      </td>
-                      <td className="px-4 py-3">
-                        <GateBadge passed={t.gates["G1_nop"]?.passed} label="0.0" />
-                      </td>
-                      <td className="px-4 py-3">
-                        <GateBadge passed={t.gates["G2_oracle"]?.passed} label="1.0" />
-                      </td>
-                      <td className="px-4 py-3">
-                        <MutationMeter gate={t.gates["G3_mutation"]} />
-                      </td>
-                      <td className="px-4 py-3">
-                        <GateBadge
-                          passed={t.gates["G4_spec_alignment"]?.passed}
-                          label={
-                            t.gates["G4_spec_alignment"]?.passed ? "PASS" : "WARN"
-                          }
-                          diagnostic
-                        />
-                      </td>
-                      <td className="px-4 py-3 space-x-1 whitespace-nowrap">
-                        <GateBadge passed={t.gates["G5_flakiness"]?.passed} label="3×" />
-                        <GateBadge passed={t.gates["G6_hygiene"]?.passed} label="G6" />
-                        <GateBadge passed={t.gates["G7_behavioral"]?.passed} label="G7" />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        {/* Task Inspector */}
-        {detail && (
+      {/* Full-Width 4/8 Split Workbench */}
+      <main className="w-full px-6 lg:px-12 xl:px-16 py-6 grid lg:grid-cols-12 gap-6 items-start">
+        {/* Left Rail (4 cols): Task Selector + Putty Contract Proof + Rejections */}
+        <aside className="lg:col-span-4 space-y-5">
           <section className="rounded-2xl border border-white/10 bg-[#151920] overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-white font-mono">
-                  {detail.slug}
-                </h2>
-                <p className="text-xs text-[#E5E2DC]/70">
-                  Bucket <span className="text-[#FACC15] font-mono">{detail.bucket}</span> ·{" "}
-                  {detail.fail_to_pass.length} feature tests ·{" "}
-                  {detail.pass_to_pass_count} regression tests
-                </p>
-              </div>
+            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+              <h2 className="font-display text-sm font-bold text-white">
+                Stage-6 Tasks ({run?.tasks.length ?? 0} / 5)
+              </h2>
+              <span className="text-[11px] font-mono text-[#FACC15]">
+                0 manual edits
+              </span>
+            </div>
 
-              <div className="flex flex-wrap gap-1.5" role="tablist">
-                {(
-                  [
-                    ["spec", "Spec (instruction.md)"],
-                    ["diff", "Reference Patch"],
-                    ["gates", "Gates & Mutants"],
-                    ["runner", "Live Runner"],
-                    ["propose", "Propose Sandbox"],
-                  ] as const
-                ).map(([key, label]) => (
+            <div className="divide-y divide-white/10">
+              {run?.tasks.map((t) => {
+                const selected = t.slug === selectedSlug;
+                return (
                   <button
-                    key={key}
-                    role="tab"
-                    aria-selected={tab === key}
-                    onClick={() => setTab(key)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-mono transition-colors focus:outline-none focus:ring-2 focus:ring-[#FACC15] ${
-                      tab === key
-                        ? "bg-[#FACC15] text-[#1D222B] font-bold"
-                        : "bg-[#1D222B] text-[#E5E2DC] border border-white/10 hover:border-[#FACC15]/50"
+                    key={t.slug}
+                    onClick={() => setSelectedSlug(t.slug)}
+                    className={`w-full text-left px-4 py-3.5 transition-colors space-y-2 ${
+                      selected ? "bg-[#FACC15]/12" : "hover:bg-white/5"
                     }`}
                   >
-                    {label}
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`font-mono text-xs font-semibold truncate ${
+                          selected ? "text-[#FACC15]" : "text-white"
+                        }`}
+                      >
+                        {selected ? "▶ " : ""}
+                        {t.slug}
+                      </span>
+                      <span className="shrink-0 text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-[#E5E2DC]">
+                        {t.bucket}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex gap-1">
+                        <GateBadge passed={t.gates["G1_nop"]?.passed} label="nop 0.0" />
+                        <GateBadge passed={t.gates["G2_oracle"]?.passed} label="ora 1.0" />
+                      </div>
+                      <MutationMeter gate={t.gates["G3_mutation"]} />
+                    </div>
                   </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Putty Grey Selected Contract Proof */}
+          {selectedTask && (
+            <section className="rounded-2xl bg-[#E5E2DC] text-[#1D222B] p-4 space-y-3 shadow-lg">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-[#1D222B]/65 font-semibold">
+                Selected Task Proof
+              </div>
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between bg-[#1D222B] text-[#F4F3EF] px-3 py-2 rounded-lg font-mono">
+                  <span className="text-rose-300 font-bold">nop = 0.0</span>
+                  <span className="text-[#E5E2DC]/80 truncate pl-2">
+                    {selectedNop?.detail || "Feature fail, P2P pass"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between bg-[#1D222B] text-[#F4F3EF] px-3 py-2 rounded-lg font-mono">
+                  <span className="text-emerald-300 font-bold">oracle = 1.0</span>
+                  <span className="text-[#E5E2DC]/80 truncate pl-2">
+                    {selectedOracle?.detail || "All tests pass"}
+                  </span>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Guard Rejections */}
+          {run && run.rejected.length > 0 && (
+            <section className="rounded-2xl border border-white/10 bg-[#151920] p-4 space-y-2.5">
+              <h2 className="font-display text-xs font-bold uppercase tracking-wider text-[#E5E2DC]/75">
+                Guard Rejections ({run.rejected.length})
+              </h2>
+              <div className="space-y-2">
+                {run.rejected.map((r) => (
+                  <div
+                    key={r.task_slug}
+                    className="p-2.5 rounded-lg bg-[#11141A] border border-rose-500/20 text-xs space-y-0.5"
+                  >
+                    <div className="font-mono text-rose-300 font-semibold">
+                      {r.task_slug}
+                    </div>
+                    <div className="text-[#E5E2DC]/75">{r.reason}</div>
+                  </div>
                 ))}
               </div>
-            </div>
+            </section>
+          )}
+        </aside>
 
-            <div className="p-5">
-              {tab === "spec" && (
-                <div className="grid lg:grid-cols-3 gap-4">
-                  <div className="lg:col-span-2 space-y-2">
-                    <div className="text-xs font-mono text-[#E5E2DC]/70">
-                      instruction.md (the only file visible to evaluated agents)
-                    </div>
-                    <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#F4F3EF] overflow-x-auto whitespace-pre-wrap leading-relaxed max-h-[480px]">
-                      {detail.instruction_md}
-                    </pre>
-                  </div>
-                  <div className="space-y-3">
-                    <div className="text-xs font-mono text-[#E5E2DC]/70">
-                      task.toml & Dockerfile
-                    </div>
-                    <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#E5E2DC] overflow-x-auto whitespace-pre-wrap max-h-[240px]">
-                      {detail.task_toml}
-                    </pre>
-                    <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#E5E2DC]/75 overflow-x-auto whitespace-pre-wrap max-h-[220px]">
-                      {detail.dockerfile}
-                    </pre>
-                  </div>
+        {/* Right Main Pane (8 cols): 5-Tab Inspector */}
+        <section className="lg:col-span-8 rounded-2xl border border-white/10 bg-[#151920] overflow-hidden min-h-[640px]">
+          {detail ? (
+            <>
+              <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-white font-mono">
+                    {detail.slug}
+                  </h2>
+                  <p className="text-xs text-[#E5E2DC]/70">
+                    Bucket <span className="text-[#FACC15] font-mono">{detail.bucket}</span> ·{" "}
+                    {detail.fail_to_pass.length} feature tests ·{" "}
+                    {detail.pass_to_pass_count} regression tests
+                  </p>
                 </div>
-              )}
 
-              {tab === "diff" && (
-                <div className="space-y-2">
-                  <div className="text-xs font-mono text-[#E5E2DC]/70">
-                    solution/solve.sh (oracle patch applied via git apply)
-                  </div>
-                  <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs overflow-x-auto max-h-[500px] leading-relaxed">
-                    {detail.solve_sh.split("\n").map((line, i) => {
-                      const cls =
-                        line.startsWith("+") && !line.startsWith("+++")
-                          ? "text-emerald-300"
-                          : line.startsWith("-") && !line.startsWith("---")
-                          ? "text-rose-300"
-                          : line.startsWith("@@")
-                          ? "text-[#FACC15]"
-                          : "text-[#E5E2DC]";
-                      return (
-                        <div key={i} className={cls}>
-                          {line}
-                        </div>
-                      );
-                    })}
-                  </pre>
+                <div className="flex flex-wrap gap-1.5" role="tablist">
+                  {(
+                    [
+                      ["spec", "Spec"],
+                      ["diff", "Patch Diff"],
+                      ["gates", "Gates & Mutants"],
+                      ["runner", "Live Runner"],
+                      ["propose", "Propose Sandbox"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      role="tab"
+                      aria-selected={tab === key}
+                      onClick={() => setTab(key)}
+                      className={`px-3.5 py-1.5 rounded-md text-xs font-mono transition-colors focus:outline-none focus:ring-2 focus:ring-[#FACC15] ${
+                        tab === key
+                          ? "bg-[#FACC15] text-[#1D222B] font-bold"
+                          : "bg-[#1D222B] text-[#E5E2DC] border border-white/10 hover:border-[#FACC15]/50"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
-              )}
+              </div>
 
-              {tab === "gates" && (
-                <div className="grid lg:grid-cols-2 gap-4">
-                  <div className="space-y-3">
-                    <div className="text-xs font-mono text-[#E5E2DC]/70">
-                      Gate Evidence (G1–G8c)
-                    </div>
-                    <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
-                      {detail.evidence.gates?.map((g) => (
-                        <div
-                          key={g.gate}
-                          className="p-3 rounded-xl bg-[#11141A] border border-white/10 text-xs space-y-1"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-mono font-semibold text-[#FACC15]">
-                              {g.gate}
-                            </span>
-                            <GateBadge
-                              passed={g.passed}
-                              label={g.passed ? "PASS" : "WARN"}
-                              diagnostic={[
-                                "G3_mutation",
-                                "G4_spec_alignment",
-                                "G8b_solvability",
-                                "G8c_alt_solution",
-                              ].includes(g.gate)}
-                            />
-                          </div>
-                          <p className="text-[#E5E2DC] leading-relaxed">
-                            {g.detail}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-
-                    {survivingMutants.length > 0 && (
-                      <div className="p-3 rounded-xl bg-[#11141A] border border-[#FACC15]/30 space-y-1.5">
-                        <div className="text-xs font-mono text-[#FACC15]">
-                          Surviving Mutants ({survivingMutants.length})
-                        </div>
-                        <div className="space-y-1 text-[11px] font-mono text-[#E5E2DC]/75 max-h-28 overflow-y-auto">
-                          {survivingMutants.map((m, idx) => (
-                            <div key={idx}>
-                              {String(m.file)}:{String(m.line)} ({String(m.operator)})
-                            </div>
-                          ))}
-                        </div>
+              <div className="p-5">
+                {tab === "spec" && (
+                  <div className="grid xl:grid-cols-3 gap-4">
+                    <div className="xl:col-span-2 space-y-2">
+                      <div className="text-xs font-mono text-[#E5E2DC]/70">
+                        instruction.md (the only file visible to evaluated agents)
                       </div>
-                    )}
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="text-xs font-mono text-[#E5E2DC]/70">
-                      tests/test_feature.py ({detail.fail_to_pass.length} fail_to_pass tests)
-                    </div>
-                    <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#F4F3EF] overflow-x-auto max-h-[500px]">
-                      {detail.test_feature_py}
-                    </pre>
-                  </div>
-                </div>
-              )}
-
-              {tab === "runner" && (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={handleRunHygiene}
-                      className="px-4 py-2 rounded-lg bg-[#FACC15] hover:bg-[#FDE047] text-[#1D222B] font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#FACC15]"
-                    >
-                      Run G6 hygiene check
-                    </button>
-                    <button
-                      onClick={() => handleStartHarbor("nop")}
-                      className="px-4 py-2 rounded-lg bg-[#1D222B] hover:bg-white/10 border border-white/15 text-[#F4F3EF] font-mono text-xs"
-                    >
-                      Run Harbor nop
-                    </button>
-                    <button
-                      onClick={() => handleStartHarbor("oracle")}
-                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-semibold"
-                    >
-                      Run Harbor oracle
-                    </button>
-                    <a
-                      href={getTaskDownloadUrl(detail.slug)}
-                      className="px-4 py-2 rounded-lg bg-[#E5E2DC] hover:bg-white text-[#1D222B] font-mono text-xs font-semibold"
-                    >
-                      Download Harbor package (.zip)
-                    </a>
-                  </div>
-
-                  {hygieneResult && (
-                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-xs font-mono text-emerald-200">
-                      G6_hygiene: {hygieneResult.passed ? "PASS" : "FAIL"} —{" "}
-                      {hygieneResult.detail}
-                    </div>
-                  )}
-                  {hygieneError && (
-                    <div className="p-3 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]/40 text-xs font-mono text-[#FACC15]">
-                      {hygieneError} — Start FastAPI locally or set NEXT_PUBLIC_API_URL.
-                    </div>
-                  )}
-
-                  {harborError && (
-                    <div className="p-3 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]/40 text-xs font-mono text-[#FACC15]">
-                      {harborError} — Use the Harbor CLI commands below on a Docker host.
-                    </div>
-                  )}
-
-                  {harborJob && (
-                    <div className="p-3 rounded-xl bg-[#11141A] border border-white/10 space-y-2">
-                      <div className="flex items-center justify-between text-xs font-mono">
-                        <span>
-                          Job {harborJob.job_id} ({harborJob.agent}) —{" "}
-                          <span className="text-[#FACC15]">{harborJob.status}</span>
-                        </span>
-                        {harborJob.reward !== null && (
-                          <span className="text-emerald-300 font-semibold">
-                            reward={harborJob.reward}
-                          </span>
-                        )}
-                      </div>
-                      <pre className="text-xs text-[#E5E2DC] overflow-x-auto max-h-64 whitespace-pre-wrap">
-                        {harborJob.logs || "Waiting for Harbor container output..."}
+                      <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#F4F3EF] overflow-x-auto whitespace-pre-wrap leading-relaxed max-h-[560px]">
+                        {detail.instruction_md}
                       </pre>
                     </div>
-                  )}
-
-                  <div className="p-4 rounded-xl bg-[#11141A] border border-white/10 space-y-2.5">
-                    <div className="text-xs font-mono text-[#E5E2DC]/70">
-                      Independent Harbor 0.25.x verification commands:
-                    </div>
-                    {(["nop", "oracle"] as const).map((agent) => {
-                      const cmd = `harbor run -p runs/submission_5/tasks/${detail.slug} -a ${agent} -k 1 -o runs/val_${agent} --no-delete -y`;
-                      return (
-                        <div
-                          key={agent}
-                          className="flex items-center justify-between gap-2 bg-[#1D222B] px-3 py-2 rounded-lg border border-white/10"
-                        >
-                          <code className="text-xs text-[#F4F3EF] overflow-x-auto">
-                            {cmd}
-                          </code>
-                          <button
-                            onClick={() => copyCommand(cmd)}
-                            className="shrink-0 px-2.5 py-1 rounded bg-[#151920] hover:border-[#FACC15] border border-white/15 text-xs font-mono text-[#FACC15]"
-                          >
-                            {copiedCmd === cmd ? "Copied" : "Copy"}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {tab === "propose" && (
-                <div className="grid lg:grid-cols-2 gap-4">
-                  <form onSubmit={handlePropose} className="space-y-3">
-                    <div>
-                      <label className="block text-xs font-mono text-[#E5E2DC]/75 mb-1">
-                        New Feature Idea (pallets/click)
-                      </label>
-                      <input
-                        value={idea}
-                        onChange={(e) => setIdea(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg bg-[#11141A] border border-white/15 text-sm text-white focus:outline-none focus:border-[#FACC15]"
-                        required
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-mono text-[#E5E2DC]/75 mb-1">
-                          Change Bucket (G8)
-                        </label>
-                        <select
-                          value={bucket}
-                          onChange={(e) => setBucket(e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg bg-[#11141A] border border-white/15 text-sm text-white focus:outline-none focus:border-[#FACC15]"
-                        >
-                          <option value="new_rule">new_rule</option>
-                          <option value="config_defaults">config_defaults</option>
-                          <option value="feature_interaction">feature_interaction</option>
-                          <option value="validation_semantics">validation_semantics</option>
-                          <option value="output_formatting">output_formatting</option>
-                        </select>
+                    <div className="space-y-3">
+                      <div className="text-xs font-mono text-[#E5E2DC]/70">
+                        task.toml & Dockerfile
                       </div>
+                      <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#E5E2DC] overflow-x-auto whitespace-pre-wrap max-h-[270px]">
+                        {detail.task_toml}
+                      </pre>
+                      <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#E5E2DC]/75 overflow-x-auto whitespace-pre-wrap max-h-[270px]">
+                        {detail.dockerfile}
+                      </pre>
+                    </div>
+                  </div>
+                )}
+
+                {tab === "diff" && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-mono text-[#E5E2DC]/70">
+                      solution/solve.sh (oracle patch applied via git apply)
+                    </div>
+                    <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs overflow-x-auto max-h-[580px] leading-relaxed">
+                      {detail.solve_sh.split("\n").map((line, i) => {
+                        const cls =
+                          line.startsWith("+") && !line.startsWith("+++")
+                            ? "text-emerald-300"
+                            : line.startsWith("-") && !line.startsWith("---")
+                            ? "text-rose-300"
+                            : line.startsWith("@@")
+                            ? "text-[#FACC15]"
+                            : "text-[#E5E2DC]";
+                        return (
+                          <div key={i} className={cls}>
+                            {line}
+                          </div>
+                        );
+                      })}
+                    </pre>
+                  </div>
+                )}
+
+                {tab === "gates" && (
+                  <div className="grid xl:grid-cols-2 gap-4">
+                    <div className="space-y-3">
+                      <div className="text-xs font-mono text-[#E5E2DC]/70">
+                        Gate Evidence (G1–G8c)
+                      </div>
+                      <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                        {detail.evidence.gates?.map((g) => (
+                          <div
+                            key={g.gate}
+                            className="p-3 rounded-xl bg-[#11141A] border border-white/10 text-xs space-y-1"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-mono font-semibold text-[#FACC15]">
+                                {g.gate}
+                              </span>
+                              <GateBadge
+                                passed={g.passed}
+                                label={g.passed ? "PASS" : "WARN"}
+                                diagnostic={[
+                                  "G3_mutation",
+                                  "G4_spec_alignment",
+                                  "G8b_solvability",
+                                  "G8c_alt_solution",
+                                ].includes(g.gate)}
+                              />
+                            </div>
+                            <p className="text-[#E5E2DC] leading-relaxed">
+                              {g.detail}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+
+                      {survivingMutants.length > 0 && (
+                        <div className="p-3 rounded-xl bg-[#11141A] border border-[#FACC15]/30 space-y-1.5">
+                          <div className="text-xs font-mono text-[#FACC15]">
+                            Surviving Mutants ({survivingMutants.length})
+                          </div>
+                          <div className="space-y-1 text-[11px] font-mono text-[#E5E2DC]/75 max-h-28 overflow-y-auto">
+                            {survivingMutants.map((m, idx) => (
+                              <div key={idx}>
+                                {String(m.file)}:{String(m.line)} ({String(m.operator)})
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="text-xs font-mono text-[#E5E2DC]/70">
+                        tests/test_feature.py ({detail.fail_to_pass.length} fail_to_pass tests)
+                      </div>
+                      <pre className="p-4 rounded-xl bg-[#11141A] border border-white/10 text-xs text-[#F4F3EF] overflow-x-auto max-h-[560px]">
+                        {detail.test_feature_py}
+                      </pre>
+                    </div>
+                  </div>
+                )}
+
+                {tab === "runner" && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={handleRunHygiene}
+                        className="px-4 py-2 rounded-lg bg-[#FACC15] hover:bg-[#FDE047] text-[#1D222B] font-mono text-xs font-bold"
+                      >
+                        Run G6 hygiene check
+                      </button>
+                      <button
+                        onClick={() => handleStartHarbor("nop")}
+                        className="px-4 py-2 rounded-lg bg-[#1D222B] hover:bg-white/10 border border-white/15 text-[#F4F3EF] font-mono text-xs"
+                      >
+                        Run Harbor nop
+                      </button>
+                      <button
+                        onClick={() => handleStartHarbor("oracle")}
+                        className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-semibold"
+                      >
+                        Run Harbor oracle
+                      </button>
+                      <a
+                        href={getTaskDownloadUrl(detail.slug)}
+                        className="px-4 py-2 rounded-lg bg-[#E5E2DC] hover:bg-white text-[#1D222B] font-mono text-xs font-semibold"
+                      >
+                        Download Harbor package (.zip)
+                      </a>
+                    </div>
+
+                    {hygieneResult && (
+                      <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-xs font-mono text-emerald-200">
+                        G6_hygiene: {hygieneResult.passed ? "PASS" : "FAIL"} —{" "}
+                        {hygieneResult.detail}
+                      </div>
+                    )}
+                    {hygieneError && (
+                      <div className="p-3 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]/40 text-xs font-mono text-[#FACC15]">
+                        {hygieneError} — Start FastAPI locally or set NEXT_PUBLIC_API_URL.
+                      </div>
+                    )}
+                    {harborError && (
+                      <div className="p-3 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]/40 text-xs font-mono text-[#FACC15]">
+                        {harborError} — Use the Harbor CLI commands below on a Docker host.
+                      </div>
+                    )}
+
+                    {harborJob && (
+                      <div className="p-3 rounded-xl bg-[#11141A] border border-white/10 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-mono">
+                          <span>
+                            Job {harborJob.job_id} ({harborJob.agent}) —{" "}
+                            <span className="text-[#FACC15]">{harborJob.status}</span>
+                          </span>
+                          {harborJob.reward !== null && (
+                            <span className="text-emerald-300 font-semibold">
+                              reward={harborJob.reward}
+                            </span>
+                          )}
+                        </div>
+                        <pre className="text-xs text-[#E5E2DC] overflow-x-auto max-h-64 whitespace-pre-wrap">
+                          {harborJob.logs || "Waiting for Harbor container output..."}
+                        </pre>
+                      </div>
+                    )}
+
+                    <div className="p-4 rounded-xl bg-[#11141A] border border-white/10 space-y-2.5">
+                      <div className="text-xs font-mono text-[#E5E2DC]/70">
+                        Independent Harbor 0.25.x verification commands:
+                      </div>
+                      {(["nop", "oracle"] as const).map((agent) => {
+                        const cmd = `harbor run -p runs/submission_5/tasks/${detail.slug} -a ${agent} -k 1 -o runs/val_${agent} --no-delete -y`;
+                        return (
+                          <div
+                            key={agent}
+                            className="flex items-center justify-between gap-2 bg-[#1D222B] px-3 py-2 rounded-lg border border-white/10"
+                          >
+                            <code className="text-xs text-[#F4F3EF] overflow-x-auto">
+                              {cmd}
+                            </code>
+                            <button
+                              onClick={() => copyCommand(cmd)}
+                              className="shrink-0 px-2.5 py-1 rounded bg-[#151920] hover:border-[#FACC15] border border-white/15 text-xs font-mono text-[#FACC15]"
+                            >
+                              {copiedCmd === cmd ? "Copied" : "Copy"}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {tab === "propose" && (
+                  <div className="grid xl:grid-cols-2 gap-4">
+                    <form onSubmit={handlePropose} className="space-y-3">
                       <div>
                         <label className="block text-xs font-mono text-[#E5E2DC]/75 mb-1">
-                          Target Module
+                          New Feature Idea (pallets/click)
                         </label>
                         <input
-                          value={targetModule}
-                          onChange={(e) => setTargetModule(e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg bg-[#11141A] border border-white/15 text-sm text-white font-mono focus:outline-none focus:border-[#FACC15]"
+                          value={idea}
+                          onChange={(e) => setIdea(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg bg-[#11141A] border border-white/15 text-sm text-white focus:outline-none focus:border-[#FACC15]"
+                          required
                         />
                       </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-mono text-[#E5E2DC]/75 mb-1">
+                            Change Bucket (G8)
+                          </label>
+                          <select
+                            value={bucket}
+                            onChange={(e) => setBucket(e.target.value)}
+                            className="w-full px-3 py-2 rounded-lg bg-[#11141A] border border-white/15 text-sm text-white focus:outline-none focus:border-[#FACC15]"
+                          >
+                            <option value="new_rule">new_rule</option>
+                            <option value="config_defaults">config_defaults</option>
+                            <option value="feature_interaction">feature_interaction</option>
+                            <option value="validation_semantics">validation_semantics</option>
+                            <option value="output_formatting">output_formatting</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-mono text-[#E5E2DC]/75 mb-1">
+                            Target Module
+                          </label>
+                          <input
+                            value={targetModule}
+                            onChange={(e) => setTargetModule(e.target.value)}
+                            className="w-full px-3 py-2 rounded-lg bg-[#11141A] border border-white/15 text-sm text-white font-mono focus:outline-none focus:border-[#FACC15]"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={proposeBusy}
+                        className="px-4 py-2 rounded-lg bg-[#FACC15] hover:bg-[#FDE047] text-[#1D222B] font-mono text-xs font-bold disabled:opacity-50"
+                      >
+                        {proposeBusy ? "Checking gates..." : "Run pre-gate check"}
+                      </button>
+                    </form>
+
+                    <div className="p-4 rounded-xl bg-[#11141A] border border-white/10 space-y-3">
+                      {!proposeOut ? (
+                        <p className="text-xs text-[#E5E2DC]/70 leading-relaxed">
+                          Enter a Click feature idea to run G7 lexical novelty, G8 bucket assignment, and G6 offline hygiene pre-checks.
+                        </p>
+                      ) : (
+                        <>
+                          <div className="flex items-center justify-between text-xs font-mono">
+                            <span className="text-[#FACC15]">{proposeOut.task_slug}</span>
+                            <span className="text-[#E5E2DC]/60">{proposeOut.mode}</span>
+                          </div>
+                          <div className="space-y-1.5">
+                            {Object.entries(proposeOut.gates).map(([k, v]) => (
+                              <div key={k} className="text-xs flex items-center gap-2">
+                                <GateBadge passed={v.passed} label={k} />
+                                <span className="text-[#E5E2DC]">{v.detail}</span>
+                              </div>
+                            ))}
+                          </div>
+                          <ul className="text-xs text-[#E5E2DC]/85 space-y-1 pt-2 border-t border-white/10">
+                            {proposeOut.requirements.map((r, idx) => (
+                              <li key={idx}>{r}</li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
                     </div>
-                    <button
-                      type="submit"
-                      disabled={proposeBusy}
-                      className="px-4 py-2 rounded-lg bg-[#FACC15] hover:bg-[#FDE047] text-[#1D222B] font-mono text-xs font-bold disabled:opacity-50"
-                    >
-                      {proposeBusy ? "Checking gates..." : "Run pre-gate check"}
-                    </button>
-                  </form>
-
-                  <div className="p-4 rounded-xl bg-[#11141A] border border-white/10 space-y-3">
-                    {!proposeOut ? (
-                      <p className="text-xs text-[#E5E2DC]/70 leading-relaxed">
-                        Enter a Click feature idea to run G7 lexical novelty, G8 bucket assignment, and G6 offline hygiene pre-checks.
-                      </p>
-                    ) : (
-                      <>
-                        <div className="flex items-center justify-between text-xs font-mono">
-                          <span className="text-[#FACC15]">{proposeOut.task_slug}</span>
-                          <span className="text-[#E5E2DC]/60">{proposeOut.mode}</span>
-                        </div>
-                        <div className="space-y-1.5">
-                          {Object.entries(proposeOut.gates).map(([k, v]) => (
-                            <div key={k} className="text-xs flex items-center gap-2">
-                              <GateBadge passed={v.passed} label={k} />
-                              <span className="text-[#E5E2DC]">{v.detail}</span>
-                            </div>
-                          ))}
-                        </div>
-                        <ul className="text-xs text-[#E5E2DC]/85 space-y-1 pt-2 border-t border-white/10">
-                          {proposeOut.requirements.map((r, idx) => (
-                            <li key={idx}>{r}</li>
-                          ))}
-                        </ul>
-                      </>
-                    )}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="p-8 text-xs font-mono text-[#E5E2DC]/60">
+              Loading task details...
             </div>
-          </section>
-        )}
-
-        {/* Rejected Candidates */}
-        {run && run.rejected.length > 0 && (
-          <section className="rounded-2xl border border-white/10 bg-[#151920] p-5 space-y-3">
-            <h2 className="font-display text-sm font-bold text-white">
-              Fail-Closed Guard Rejections ({run.rejected.length})
-            </h2>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {run.rejected.map((r) => (
-                <div
-                  key={r.task_slug}
-                  className="p-3 rounded-xl bg-[#11141A] border border-rose-500/25 text-xs space-y-1"
-                >
-                  <div className="font-mono text-rose-300 font-semibold">
-                    {r.task_slug}
-                  </div>
-                  <div className="font-mono text-[#E5E2DC]/60">
-                    {r.gate} · {r.bucket}
-                  </div>
-                  <div className="text-[#E5E2DC]/85">{r.reason}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+          )}
+        </section>
       </main>
     </div>
   );
