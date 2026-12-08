@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Innodata Coding Task Factory · Team fail2pass</title>
+<meta name="description" content="An automated, fail-closed factory that turns an unmodified open-source repository into 5 validated new-feature coding tasks in Harbor 0.25 format.">
+<meta property="og:title" content="Innodata Coding Task Factory · Team fail2pass">
+<meta property="og:description" content="Fail-closed pipeline: pallets/click 8.5.1 in, 5 validated Harbor task packages out.">
+<meta property="og:type" content="website">
+<style>
+:root{
+  --bg:#0b0f1a; --panel:#121828; --panel2:#182036; --line:#243050; --ink:#e8edf7; --muted:#9aa7c0;
+  --blue:#4aa3ff; --blue-d:#1f6fb2; --orange:#f08a3c; --green:#4cd08a; --red:#ff6b81; --yellow:#f2c14e;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--blue)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+header.hero{padding:64px 0 40px;border-bottom:1px solid var(--line);
+  background:radial-gradient(900px 340px at 80% -10%,rgba(74,163,255,.18),transparent),radial-gradient(700px 300px at 0% 0%,rgba(240,138,60,.12),transparent)}
+.eyebrow{font:600 13px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--orange)}
+h1{font-size:clamp(32px,6vw,54px);line-height:1.08;margin:14px 0 14px;letter-spacing:-.02em}
+h1 span{color:var(--blue)}
+.lead{font-size:clamp(17px,2.4vw,20px);color:var(--muted);max-width:760px;margin:0 0 28px}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-block;padding:11px 18px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--panel)}
+.btn.primary{background:var(--blue-d);border-color:var(--blue-d);color:#fff}
+.btn:hover{border-color:var(--blue)}
+section{padding:48px 0;border-bottom:1px solid var(--line)}
+h2{font-size:clamp(24px,4vw,32px);margin:0 0 8px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 26px;max-width:760px}
+.grid{display:grid;gap:14px}
+.stats{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.stat b{display:block;font-size:34px;line-height:1.1;color:var(--blue);font-family:var(--mono)}
+.stat span{color:var(--muted);font-size:14px}
+.funnel{display:grid;gap:10px}
+.bar{display:flex;align-items:center;gap:14px}
+.bar .lbl{width:170px;flex:none;color:var(--muted);font-size:14px}
+.bar .fill{height:34px;border-radius:8px;display:flex;align-items:center;padding:0 12px;font:600 14px var(--mono);color:#04101f;min-width:56px}
+.pipeline{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+.stage{flex:1 1 130px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;position:relative}
+.stage i{font:600 12px var(--mono);color:var(--muted);font-style:normal}
+.stage b{display:block;margin:2px 0 4px}
+.stage small{color:var(--muted);display:block;line-height:1.35}
+.stage.gate{border-color:var(--orange)}
+.stage.out{border-color:var(--green)}
+.callout{margin-top:16px;background:rgba(240,138,60,.08);border:1px solid rgba(240,138,60,.5);border-radius:12px;padding:12px 16px}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table{border-collapse:collapse;width:100%;min-width:700px;font-size:14px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{background:var(--panel2);font-weight:600;color:var(--muted);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+tr:last-child td{border-bottom:0}
+td.slug{font-family:var(--mono);color:var(--ink)}
+.ok{color:var(--green);font-weight:600}.bad{color:var(--red);font-weight:600}.warn{color:var(--yellow);font-weight:600}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font:600 12px var(--mono);border:1px solid var(--line)}
+.pill.hard{color:var(--green);border-color:rgba(76,208,138,.5)}
+.pill.scored{color:var(--yellow);border-color:rgba(242,193,78,.5)}
+.two{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.shot{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figcaption{color:var(--muted);font-size:13px;margin-top:10px}
+pre{margin:0;background:#070a12;border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow-x:auto;font:13.5px/1.6 var(--mono);color:#d5def0}
+pre .c{color:#6f7d99}
+ul.plain{margin:0;padding-left:20px;color:var(--muted)}
+ul.plain li{margin:6px 0}
+footer{padding:36px 0 56px;color:var(--muted);font-size:14px}
+@media (max-width:560px){.bar .lbl{width:110px;font-size:13px}.hero{padding-top:44px}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">Innodata AI Hackathon 2026 · Track 1 · Team fail2pass</div>
+    <h1>Innodata <span>Coding Task Factory</span></h1>
+    <p class="lead">An automated, fail-closed pipeline that reads one unmodified open-source repository
+      (<code>pallets/click</code> 8.5.1) and produces <strong>5 distinct, validated new-feature coding tasks</strong>
+      in Harbor 0.25 format, with no manual task edits.</p>
+    <div class="btns">
+      <a class="btn primary" href="#results">See the results</a>
+      <a class="btn" href="#run">Run it yourself</a>
+      <a class="btn" href="https://github.com/santhoshkumar0918/innodata-coding-task-factory">GitHub repository</a>
+    </div>
+  </div>
+</header>
+
+<main>
+<section id="summary">
+  <div class="wrap">
+    <h2>Clean Linux x86_64 run</h2>
+    <p class="sub">Run <code>runs/submission_5</code> on Linux x86_64 with Harbor 0.25.0, Docker 29.9.0 and
+      <code>gemini-flash-lite-latest</code>. Figures below are the ones published in the repository README.</p>
+    <div class="grid stats">
+      <div class="card stat"><b>5 / 5</b><span>tasks pass every hard blocking gate</span></div>
+      <div class="card stat"><b>2,434</b><span>stable baseline tests, green 3 of 3 runs</span></div>
+      <div class="card stat"><b>0</b><span>manual task edits</span></div>
+      <div class="card stat"><b>5</b><span>distinct change categories, one task each</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="funnel">
+  <div class="wrap">
+    <h2>Most candidates don't survive</h2>
+    <p class="sub">The factory proposes more features than it keeps. Candidates are rejected and logged with a reason
+      rather than waved through.</p>
+    <div class="funnel" role="img" aria-label="Funnel: 20 proposed, 4 rejected by the variation gate, 17 authored, 5 winning tasks">
+      <div class="bar"><div class="lbl">Proposed</div><div class="fill" style="width:100%;background:var(--blue)">20</div></div>
+      <div class="bar"><div class="lbl">Rejected by G8 variation</div><div class="fill" style="width:20%;background:var(--red)">4</div></div>
+      <div class="bar"><div class="lbl">Authored</div><div class="fill" style="width:85%;background:var(--blue)">17</div></div>
+      <div class="bar"><div class="lbl">Winning tasks (1 per bucket)</div><div class="fill" style="width:25%;background:var(--green)">5</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="pipeline">
+  <div class="wrap">
+    <h2>How a feature becomes a task</h2>
+    <p class="sub">Seven stages. The spec is written first, the tests come from the spec alone, and only then is the
+      reference patch written, so tests can't simply mirror the code.</p>
+    <div class="pipeline">
+      <div class="stage"><i>1</i><b>Profile</b><small>Run click's suite 3×; keep the stable tests (G0)</small></div>
+      <div class="stage"><i>2</i><b>Map</b><small>AST map: 17 modules, 367 symbols</small></div>
+      <div class="stage"><i>3</i><b>Propose</b><small>LLM proposes candidates per category</small></div>
+      <div class="stage gate"><i>4</i><b>Guards</b><small>G7 novelty vs upstream, G8 variation</small></div>
+      <div class="stage"><i>5</i><b>Author</b><small>instruction.md → tests → reference patch</small></div>
+      <div class="stage gate"><i>6</i><b>Validate</b><small>nop 0.0, oracle 1.0, 3× repeat, hygiene, scored checks</small></div>
+      <div class="stage out"><i>7</i><b>Package</b><small>Harbor package, evidence JSON, report</small></div>
+    </div>
+    <div class="callout"><strong>Fail closed.</strong> If a gate fails, or cannot run, the candidate is rejected. Nothing is accepted by default.</div>
+  </div>
+</section>
+
+<section id="gates">
+  <div class="wrap">
+    <h2>Quality gates</h2>
+    <p class="sub">Seven gates block a task. Four more are scored and recorded in the evidence report.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Gate</th><th>Tier</th><th>What it verifies</th></tr></thead>
+      <tbody>
+        <tr><td class="slug">G0 Baseline</td><td><span class="pill hard">blocking</span></td><td>Unmodified repo passes all 2,434 tests 3/3 times with 0 flakes</td></tr>
+        <tr><td class="slug">G1 nop</td><td><span class="pill hard">blocking</span></td><td>Unpatched container scores 0.0 because the feature tests fail while regressions pass</td></tr>
+        <tr><td class="slug">G2 oracle</td><td><span class="pill hard">blocking</span></td><td>Reference patch applies cleanly and scores 1.0</td></tr>
+        <tr><td class="slug">G5 Repeatability</td><td><span class="pill hard">blocking</span></td><td>nop and oracle give identical results across 3 consecutive runs</td></tr>
+        <tr><td class="slug">G6 Hygiene</td><td><span class="pill hard">blocking</span></td><td>No network use, no solution or test leakage in instruction.md or the Dockerfile</td></tr>
+        <tr><td class="slug">G7 Novelty</td><td><span class="pill hard">blocking</span></td><td>Feature is absent from upstream origin/main, by name and by behaviour in Docker</td></tr>
+        <tr><td class="slug">G8 Variation</td><td><span class="pill hard">blocking</span></td><td>One distinct task per change bucket</td></tr>
+        <tr><td class="slug">G3 AST mutation</td><td><span class="pill scored">scored</span></td><td>7 mutation operators on the patch, run in Docker; kill ratio recorded</td></tr>
+        <tr><td class="slug">G4 LLM judge</td><td><span class="pill scored">scored</span></td><td>Requirement coverage and test-to-spec traceability</td></tr>
+        <tr><td class="slug">G8b Solvability</td><td><span class="pill scored">scored</span></td><td>K-attempt solver that sees only instruction.md</td></tr>
+        <tr><td class="slug">G8c Alt-solution</td><td><span class="pill scored">scored</span></td><td>Tests don't over-constrain valid alternative designs</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section id="results">
+  <div class="wrap">
+    <h2>The five tasks</h2>
+    <p class="sub">All five pass every blocking gate. The scored diagnostics are reported as they came out, including the weaker ones.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Task</th><th>Bucket</th><th>G1 nop</th><th>G2 oracle</th><th>G3 mutation</th><th>G4 judge</th><th>G5 · G6 · G7</th><th>G8b solved</th><th>G8c</th></tr></thead>
+      <tbody>
+        <tr><td class="slug">default-map-file-loader</td><td>config_defaults</td><td class="ok">0.0</td><td class="ok">1.0</td><td>80% (12/15)</td><td class="bad">fail</td><td class="ok">pass ×3</td><td>1/2</td><td class="warn">warn</td></tr>
+        <tr><td class="slug">table-output-formatter</td><td>output_formatting</td><td class="ok">0.0</td><td class="ok">1.0</td><td>73% (11/15)</td><td class="bad">fail</td><td class="ok">pass ×3</td><td>2/2</td><td class="ok">pass</td></tr>
+        <tr><td class="slug">command-alias-resolution</td><td>new_rule</td><td class="ok">0.0</td><td class="ok">1.0</td><td>67% (10/15)</td><td class="ok">pass</td><td class="ok">pass ×3</td><td>0/2</td><td class="warn">warn</td></tr>
+        <tr><td class="slug">context-parameter-source-chaining</td><td>feature_interaction</td><td class="ok">0.0</td><td class="ok">1.0</td><td>60% (9/15)</td><td class="ok">pass</td><td class="ok">pass ×3</td><td>2/2</td><td class="warn">warn</td></tr>
+        <tr><td class="slug">file-permission-mode-validation</td><td>validation_semantics</td><td class="ok">0.0</td><td class="ok">1.0</td><td>33% (5/15)</td><td class="bad">fail</td><td class="ok">pass ×3</td><td>2/2</td><td class="ok">pass</td></tr>
+      </tbody>
+    </table></div>
+    <div class="grid two" style="margin-top:16px">
+      <div class="card"><strong>What the scored checks say</strong>
+        <ul class="plain">
+          <li>Mutation: 33–80%, average 63%; 2 of 5 tasks reach the 70% mark.</li>
+          <li>LLM judge: evaluated 5/5; 2 of 5 pass strictly.</li>
+          <li>Solvability: 4 of 5 solved at least once; one task was solved 0 of 2 times.</li>
+          <li>Alternative solutions: 2 pass, 3 warn.</li>
+        </ul>
+      </div>
+      <div class="card"><strong>Why they aren't blocking</strong>
+        <ul class="plain">
+          <li>They measure test and spec quality, and each can be promoted to a blocking gate (<code>--strict-judge</code>, <code>--strict-solvability</code>).</li>
+          <li>We publish them instead of hiding them, so the weak spots are visible.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="tui">
+  <div class="wrap">
+    <h2>The dashboard</h2>
+    <p class="sub">A read-only terminal dashboard shows the headline numbers, a per-task gate scorecard and an inspector
+      for each task's spec, patch, gates and rejected candidates. Works on Linux, macOS and Windows.</p>
+    <figure style="margin:0">
+      <img class="shot" src="assets/tui.png" width="1714" height="782"
+           alt="factory tui dashboard for the submission_5 run: five tasks, all valid, with per-gate results and a gates inspector">
+      <figcaption>Rendered by <code>factory tui</code> from the results table above (not a live capture). Run
+        <code>factory tui --out runs/&lt;run&gt;</code> on a real run to open it.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="run">
+  <div class="wrap">
+    <h2>Run it yourself</h2>
+    <p class="sub">Needs Python 3.12+, Git and Docker. The offline demo replays recorded model responses, so it needs no API key.
+      Profiling and Harbor validation still run for real in Docker.</p>
+<pre><span class="c"># install</span>
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -r requirements.lock &amp;&amp; pip install --no-deps -e .
+
+<span class="c"># inspect a run, or reproduce one offline</span>
+factory tui --out runs/submission_5
+./scripts/demo.sh runs/submission_5/llm_cache runs/demo_replay
+
+<span class="c"># check any generated task with Harbor</span>
+harbor run -p &lt;task_dir&gt; -a nop    -k 1 -o runs/val_nop    --no-delete -y   <span class="c"># expect 0.0</span>
+harbor run -p &lt;task_dir&gt; -a oracle -k 1 -o runs/val_oracle --no-delete -y   <span class="c"># expect 1.0</span></pre>
+    <p class="sub" style="margin-top:14px">Full setup, model configuration and the network/key requirements for each command are in the
+      <a href="https://github.com/santhoshkumar0918/innodata-coding-task-factory#quick-start">README</a>.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    Innodata AI Hackathon 2026 · Team fail2pass ·
+    <a href="https://github.com/santhoshkumar0918/innodata-coding-task-factory">source on GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

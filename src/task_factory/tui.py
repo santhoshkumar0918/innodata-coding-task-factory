@@ -860,7 +860,12 @@ def _verdict_banner(task: TaskCard) -> Text:
     reason = failure_reason(task)
     if task.valid is True:
         line.append(" ✓ VALID ", style="bold black on green")
-        line.append(f"  all {len(task.gates)} gates passed", style="green")
+        passed = sum(1 for g in task.gates.values() if g.passed)
+        if passed == len(task.gates):
+            line.append(f"  all {len(task.gates)} gates passed", style="green")
+        else:
+            # Valid means every blocking gate passed; scored diagnostics can still fall short.
+            line.append(f"  {passed}/{len(task.gates)} gates passed; failed ones are scored diagnostics", style="yellow")
     elif reason:
         line.append(" ✕ INVALID ", style="bold white on red")
         line.append(f"  {reason}", style="red")
