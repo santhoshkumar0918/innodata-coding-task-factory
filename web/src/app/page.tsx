@@ -1,7 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+
+import logo from "@/assets/f2p-icon.png";
 
 const VIDEOS = [
   {
@@ -112,9 +115,14 @@ export default function LandingPage() {
       <header className="sticky top-0 z-30 w-full border-b border-white/10 bg-[#1D222B]/90 backdrop-blur-md">
         <div className="w-full px-6 lg:px-12 xl:px-16 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <span className="h-8 w-8 rounded-md bg-[#FACC15] text-[#1D222B] flex items-center justify-center font-mono text-xs font-bold">
-              f2p
-            </span>
+            <Image
+              src={logo}
+              alt="fail2pass logo"
+              width={32}
+              height={32}
+              priority
+              className="h-8 w-8 rounded-md"
+            />
             <span className="font-display font-bold tracking-tight text-white text-lg">
               fail2pass
             </span>
