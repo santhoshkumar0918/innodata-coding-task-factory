@@ -1,9 +1,13 @@
 name: Pages
 
+# Publishes the web app (static export of web/) to GitHub Pages, plus the earlier overview page at /overview/.
+# Requires Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+
 on:
   push:
     branches: [main]
     paths:
+      - "web/**"
       - "site/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -25,9 +29,31 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build the static export
+        working-directory: web
+        env:
+          STATIC_EXPORT: "1"
+          PAGES_BASE_PATH: /${{ github.event.repository.name }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Add the overview page and keep Jekyll out of the way
+        run: |
+          mkdir -p web/out/overview
+          cp -r site/. web/out/overview/
+          touch web/out/.nojekyll
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: web/out
       - id: deployment
         uses: actions/deploy-pages@v4
