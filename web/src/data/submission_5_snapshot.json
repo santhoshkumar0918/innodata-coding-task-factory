@@ -21,6 +21,12 @@
         "title": "Context Parameter Source Chaining Interaction",
         "bucket": "feature_interaction",
         "summary": "Enable parameter source tracking to record the delegation chain when options are forwarded or inherited across nested subcommands.",
+        "target_files": [
+          "src/click/core.py"
+        ],
+        "new_symbols": [
+          "core.Context.get_parameter_source_chain"
+        ],
         "valid": false,
         "hard_gates_passed": true,
         "gates": {
@@ -220,6 +226,13 @@
         "title": "Configuration File Default Map Loader",
         "bucket": "config_defaults",
         "summary": "Enable automatic loading of default parameter maps from external configuration files (INI or JSON) into command contexts.",
+        "target_files": [
+          "src/click/core.py",
+          "src/click/_utils.py"
+        ],
+        "new_symbols": [
+          "core.Context.load_default_map_from_file"
+        ],
         "valid": false,
         "hard_gates_passed": true,
         "gates": {
@@ -406,6 +419,13 @@
         "title": "Group Command Alias Resolution Rule",
         "bucket": "new_rule",
         "summary": "Allow command groups to register and resolve command aliases seamlessly during dispatch.",
+        "target_files": [
+          "src/click/core.py"
+        ],
+        "new_symbols": [
+          "core.Group.aliases",
+          "core.Group.register_alias"
+        ],
         "valid": false,
         "hard_gates_passed": true,
         "gates": {
@@ -620,6 +640,12 @@
         "title": "Structured Tabular Output Formatting",
         "bucket": "output_formatting",
         "summary": "Add a utility for formatting tabular data collections with automatic column width alignment and headers.",
+        "target_files": [
+          "src/click/formatting.py"
+        ],
+        "new_symbols": [
+          "formatting.TableFormatter"
+        ],
         "valid": false,
         "hard_gates_passed": true,
         "gates": {
@@ -810,6 +836,8 @@
         "title": "File Permission Mode Validation",
         "bucket": "validation_semantics",
         "summary": "",
+        "target_files": [],
+        "new_symbols": [],
         "valid": false,
         "hard_gates_passed": true,
         "gates": {
